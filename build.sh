@@ -14,6 +14,8 @@ cat > Escaso.app/Contents/Info.plist <<'PLIST'
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
+<key>NSLocationUsageDescription</key><string>Für den nächsten Flug. Der Standort wird nur auf rund 10 km gerundet verschickt.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Für den nächsten Flug. Der Standort wird nur auf rund 10 km gerundet verschickt.</string>
 </dict></plist>
 PLIST
 swiftc -O -target "$(uname -m)-apple-macos14.0" main.swift -o Escaso.app/Contents/MacOS/Escaso

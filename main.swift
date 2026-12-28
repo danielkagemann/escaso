@@ -1,4 +1,5 @@
 import AppKit
+import CoreLocation
 import SwiftUI
 
 // MARK: - Daten
@@ -97,6 +98,164 @@ func bootDate() -> Date {
     return Date(timeIntervalSince1970: TimeInterval(time.tv_sec))
 }
 
+struct Aircraft: Decodable {
+    /// Höhe ist eine Zahl oder am Boden der Text "ground".
+    struct Altitude: Decodable {
+        let feet: Double?
+        init(from decoder: Decoder) throws {
+            feet = try? decoder.singleValueContainer().decode(Double.self)
+        }
+    }
+    let hex: String
+    let flight: String?
+    let r: String?
+    let t: String?
+    let lat: Double?
+    let lon: Double?
+    let alt_baro: Altitude?
+
+    /// Flugnummer, sonst Kennzeichen, sonst Transponder-Code.
+    var name: String {
+        [flight, r].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? hex
+    }
+}
+
+/// Nächstes Flugzeug in der Luft mit Entfernung in Metern.
+func nearestAircraft(_ data: Data, to here: CLLocation) throws -> (aircraft: Aircraft, position: CLLocation, meters: Double)? {
+    struct Reply: Decodable { let ac: [Aircraft] }
+    return try JSONDecoder().decode(Reply.self, from: data).ac.compactMap { plane in
+        guard let lat = plane.lat, let lon = plane.lon, plane.alt_baro?.feet != nil else { return nil }
+        let position = CLLocation(latitude: lat, longitude: lon)
+        return (plane, position, position.distance(from: here))
+    }.min { $0.meters < $1.meters }
+}
+
+/// Auf 0,1 Grad (rund 10 km) gerundet, damit der genaue Standort den Mac nicht verlässt.
+func areaURL(_ here: CLLocationCoordinate2D) -> URL {
+    let point = String(format: "%.1f/%.1f", here.latitude, here.longitude)
+    return URL(string: "https://api.adsb.lol/v2/point/\(point)/50")!
+}
+
+func fetch(_ url: URL) async throws -> Data {
+    var request = URLRequest(url: url, timeoutInterval: 15)
+    request.setValue("nearest-flight-widget", forHTTPHeaderField: "User-Agent")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+    return data
+}
+
+/// Die Streckendaten sind teils veraltet: Liegt das Flugzeug weit abseits der Strecke, stimmt sie nicht.
+// shortcut: grobe Umweg-Schwelle, erkennt falsche Strecken mit ähnlichem Verlauf nicht
+func isPlausible(from: CLLocation, to: CLLocation, plane: CLLocation) -> Bool {
+    from.distance(from: plane) + plane.distance(from: to) < from.distance(from: to) * 1.3 + 200_000
+}
+
+struct Route: Decodable {
+    struct Airline: Decodable { let name: String }
+    struct Airport: Decodable {
+        let municipality: String
+        let latitude: Double
+        let longitude: Double
+        var location: CLLocation { CLLocation(latitude: latitude, longitude: longitude) }
+    }
+    let airline: Airline?
+    let origin: Airport
+    let destination: Airport
+}
+
+/// Strecke zur Flugnummer; nil, wenn sie unbekannt ist (häufig bei Privat- und Militärflügen).
+func flightRoute(_ callsign: String) async -> Route? {
+    struct Reply: Decodable {
+        struct Response: Decodable { let flightroute: Route }
+        let response: Response
+    }
+    guard callsign.wholeMatch(of: #/[A-Z0-9]+/#) != nil,
+          let data = try? await fetch(URL(string: "https://api.adsbdb.com/v0/callsign/\(callsign)")!) else { return nil }
+    return try? JSONDecoder().decode(Reply.self, from: data).response.flightroute
+}
+
+/// Himmelsrichtung vom Standort zum Flugzeug als Pfeil, Norden ist oben.
+func arrow(from here: CLLocation, to plane: CLLocation) -> String {
+    let (lat1, lat2) = (here.coordinate.latitude * .pi / 180, plane.coordinate.latitude * .pi / 180)
+    let dLon = (plane.coordinate.longitude - here.coordinate.longitude) * .pi / 180
+    let bearing = atan2(sin(dLon) * cos(lat2), cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon))
+    return ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][(Int((bearing / (.pi / 4)).rounded()) + 8) % 8]
+}
+
+/// Auf 100 m gerundet, denn die Druckhöhe weicht ohnehin wetterabhängig ab.
+func metersText(feet: Double) -> String {
+    let meters = Int((feet * 0.3048 / 100).rounded()) * 100
+    return meters.formatted(.number.locale(Locale(identifier: "de_DE"))) + " m"
+}
+
+@MainActor final class FlightFinder: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
+    @Published var text = "–"
+    @Published var kilometers: Int?
+    @Published var details = ""
+    private var manager: CLLocationManager?
+    private var lastRequest = Date.distantPast
+
+    /// Höchstens eine Abfrage pro Minute, auch wenn AUTO die Seite öfter zeigt.
+    func refresh() {
+        if manager == nil {
+            // Erst hier, damit macOS nur beim Öffnen der Flugseite nach dem Standort fragt.
+            manager = CLLocationManager()
+            manager?.desiredAccuracy = kCLLocationAccuracyKilometer
+            manager?.delegate = self
+        }
+        guard let manager else { return }
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            show("Standort erlauben?")
+            manager.requestWhenInUseAuthorization()
+        case .denied, .restricted:
+            show("Standort nicht erlaubt")
+        default:
+            guard lastRequest.timeIntervalSinceNow < -55 else { return }
+            lastRequest = .now
+            manager.requestLocation()
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus != .notDetermined { refresh() }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let here = locations.last else { return }
+        Task { await load(here) }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        show("Standort nicht verfügbar")
+    }
+
+    func load(_ here: CLLocation) async {
+        do {
+            guard let (aircraft, position, meters) = try nearestAircraft(await fetch(areaURL(here.coordinate)), to: here) else {
+                return show("Keiner in der Nähe")
+            }
+            let route = await flightRoute(aircraft.name)
+            let cities = route.flatMap {
+                isPlausible(from: $0.origin.location, to: $0.destination.location, plane: position)
+                    ? "\($0.origin.municipality) → \($0.destination.municipality)" : nil
+            }
+            // Die Airline steht hinten, weil nur sie so lang ist, dass sie abgeschnitten werden kann.
+            let details = [arrow(from: here, to: position) + " " + metersText(feet: aircraft.alt_baro?.feet ?? 0),
+                           aircraft.t, route?.airline?.name].compactMap { $0 }.joined(separator: " · ")
+            show(cities ?? aircraft.name, kilometers: Int((meters / 1000).rounded()), details: details)
+        } catch {
+            show("Flugdaten nicht erreichbar")
+        }
+    }
+
+    private func show(_ text: String, kilometers: Int? = nil, details: String = "") {
+        self.details = details
+        self.text = text
+        self.kilometers = kilometers
+    }
+}
+
 /// Von Hand, weil Apples deutsches Format ("4 Tg., 14 Std. und 30 Min.") zu lang für die Zeile ist.
 func uptimeText(_ seconds: TimeInterval) -> String {
     let minutes = Int(seconds) / 60
@@ -112,6 +271,7 @@ enum Page: String, CaseIterable {
     case uptime = "Laufzeit"
     case limits = "Claude-Limit verbraucht"
     case tokens = "Claude-Tokens heute"
+    case flight = "Nächster Flug"
 
     var icon: String {
         switch self {
@@ -119,6 +279,7 @@ enum Page: String, CaseIterable {
         case .uptime: "power"
         case .limits: "gauge.medium"
         case .tokens: "sparkles"
+        case .flight: "airplane"
         }
     }
 }
@@ -138,11 +299,12 @@ enum Page: String, CaseIterable {
 
 struct OverlayView: View {
     @ObservedObject var usage: Usage
+    @ObservedObject var flights: FlightFinder
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 0) {
-                Text(usage.page.rawValue).font(.caption).foregroundStyle(.white.opacity(0.75))
+                Text(title).font(.caption).foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 Button { usage.auto = true } label: {
@@ -161,14 +323,27 @@ struct OverlayView: View {
                 Text(value(now: context.date)).font(.title3.weight(.medium)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
+            if usage.page == .flight, !flights.details.isEmpty {
+                Text(flights.details).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+            }
         }
         .foregroundStyle(.white)
         .padding(.leading, 14)
         .padding(.trailing, 8)
-        .frame(width: 270, height: 60)
-        .background(.black.opacity(0.7), in: .rect(cornerRadius: 12))
+        .padding(.vertical, 6)
+        .frame(width: 296, alignment: .leading)
+        .frame(minHeight: 60)
+        .background(.black.opacity(0.85), in: .rect(cornerRadius: 12))
         .contentShape(.rect)
         .contextMenu { Button("Beenden") { NSApp.terminate(nil) } }
+        // Das Fenster hat immer Platz für drei Zeilen; der freie Rest ist unsichtbar und lässt Klicks durch.
+        .frame(height: 80, alignment: .top)
+        .task(id: usage.page == .flight) {
+            while usage.page == .flight, !Task.isCancelled {
+                flights.refresh()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
         .task(id: usage.auto) {
             while usage.auto {
                 // Bricht ab, sobald auto umgeschaltet wird.
@@ -206,12 +381,18 @@ struct OverlayView: View {
         .accessibilityAddTraits(usage.page == page ? .isSelected : [])
     }
 
+    private var title: String {
+        guard usage.page == .flight, let kilometers = flights.kilometers else { return usage.page.rawValue }
+        return "\(usage.page.rawValue) · \(kilometers) km"
+    }
+
     private func value(now: Date) -> String {
         switch usage.page {
         case .clock: now.formatted(date: .omitted, time: .standard)
         case .uptime: uptimeText(now.timeIntervalSince(bootDate()))
         case .limits: usage.limits.map { "Jetzt \($0.session) · Woche \($0.week)" } ?? "–"
         case .tokens: usage.tokens.map { "↑ \(short($0.input))  ↓ \(short($0.output))" } ?? "–"
+        case .flight: flights.text
         }
     }
 
@@ -237,7 +418,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.hidesOnDeactivate = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.contentView = ClickThroughHostingView(rootView: OverlayView(usage: Usage()))
+        panel.contentView = ClickThroughHostingView(rootView: OverlayView(usage: Usage(), flights: FlightFinder()))
         moveToCorner()
         panel.orderFrontRegardless()
         NotificationCenter.default.addObserver(self, selector: #selector(moveToCorner),
@@ -271,6 +452,23 @@ func selfCheck() {
     let limits = Limits("Current session: 2% used · 8m of 5h\nCurrent week (all models): 100% used · day 4 of 7")
     precondition(limits?.session == "2%" && limits?.week == "100%")
     precondition(Limits("Not logged in") == nil)
+    let here = CLLocation(latitude: 50.0333, longitude: 8.5706)
+    precondition(areaURL(here.coordinate).path == "/v2/point/50.0/8.6/50")
+    let planes = #"""
+        {"ac":[{"hex":"a","flight":"BODEN1","lat":50.0333,"lon":8.5706,"alt_baro":"ground"},
+               {"hex":"b","flight":"FERN1","lat":51,"lon":9,"alt_baro":30000},
+               {"hex":"c","flight":"NAH1    ","lat":50.1,"lon":8.6,"alt_baro":2000},
+               {"hex":"d","flight":"OHNEPOS","alt_baro":2000}]}
+        """#
+    precondition((try? nearestAircraft(Data(planes.utf8), to: here))?.aircraft.name == "NAH1")
+    let jfk = CLLocation(latitude: 40.64, longitude: -73.78)
+    let teheran = CLLocation(latitude: 35.42, longitude: 51.15), istanbul = CLLocation(latitude: 41.26, longitude: 28.74)
+    precondition(isPlausible(from: here, to: jfk, plane: here))
+    precondition(!isPlausible(from: teheran, to: istanbul, plane: here))
+    let north = CLLocation(latitude: 51, longitude: 8.5706), northWest = CLLocation(latitude: 50.5, longitude: 7.84)
+    precondition(arrow(from: here, to: north) == "↑" && arrow(from: north, to: here) == "↓")
+    precondition(arrow(from: here, to: northWest) == "↖" && arrow(from: here, to: istanbul) == "↘")
+    precondition(metersText(feet: 10500) == "3.200 m")
     print("ok, Limits:", claudeLimits() as Any, "heute:", claudeTokensToday() as Any, "Start:", bootDate())
 }
 
