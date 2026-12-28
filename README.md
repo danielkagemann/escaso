@@ -6,8 +6,8 @@ The app is implemented in a single Swift/AppKit/SwiftUI source file (`main.swift
 
 ## Views
 
-- **Uhrzeit** — the current local time.
-- **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. The value and icon turn orange at 80% and red at 95%.
+- **Uhrzeit** — the current local time in dot-matrix digits, with the date.
+- **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as progress bars; bars and icon turn orange at 80% and red at 95%.
 - **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day.
 - **Nächster Flug** — the nearest airborne aircraft to the Mac's approximate location, including flight number, distance, direction, altitude, aircraft type, route, and airline when available.
 - **Wetter** — the current temperature and the next precipitation or dry period based on local weather data, plus today's low and high.

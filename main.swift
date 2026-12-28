@@ -65,10 +65,20 @@ struct Limits: Equatable {
     /// Zeitpunkte der Zurücksetzung; leer, wenn die CLI keine nennt.
     let resets: String
 
-    /// Orange ab 80 %, rot ab 95 %; es zählt der höhere der beiden Werte.
+    /// Anteil von 0 bis 1.
+    static func fraction(_ percent: String) -> Double {
+        min(1, (Double(percent.dropLast()) ?? 0) / 100)
+    }
+
+    /// Orange ab 80 %, rot ab 95 %.
+    static func warning(_ percent: String) -> Color? {
+        let fraction = fraction(percent)
+        return fraction >= 0.95 ? .red : fraction >= 0.8 ? .orange : nil
+    }
+
+    /// Für das Symbol zählt der höhere der beiden Werte.
     var warning: Color? {
-        let percent = [session, week].compactMap { Double($0.dropLast()) }.max() ?? 0
-        return percent >= 95 ? .red : percent >= 80 ? .orange : nil
+        Self.warning(Self.fraction(session) > Self.fraction(week) ? session : week)
     }
 
     init?(_ text: String) {
@@ -159,7 +169,7 @@ func areaURL(_ here: CLLocationCoordinate2D) -> URL {
 /// Ebenfalls auf 0,1 Grad gerundet.
 func weatherURL(_ here: CLLocationCoordinate2D) -> URL {
     let point = String(format: "latitude=%.1f&longitude=%.1f", here.latitude, here.longitude)
-    return URL(string: "https://api.open-meteo.com/v1/forecast?\(point)&current=temperature_2m"
+    return URL(string: "https://api.open-meteo.com/v1/forecast?\(point)&current=temperature_2m,weather_code,is_day"
         + "&hourly=precipitation,snowfall&forecast_hours=13&daily=sunrise,sunset,temperature_2m_min,temperature_2m_max&forecast_days=2&timeformat=unixtime&timezone=auto")!
 }
 
@@ -168,7 +178,7 @@ func clockText(_ date: Date) -> String {
 }
 
 struct Weather: Decodable {
-    struct Current: Decodable { let temperature_2m: Double }
+    struct Current: Decodable { let temperature_2m: Double; let weather_code: Int; let is_day: Int }
     struct Hourly: Decodable { let time: [TimeInterval]; let precipitation: [Double?]; let snowfall: [Double?] }
     struct Daily: Decodable {
         let sunrise: [TimeInterval]
@@ -185,8 +195,27 @@ struct Weather: Decodable {
         return "Heute \(Int(low.rounded()))° bis \(Int(high.rounded()))°"
     }
 
+    /// Symbol zum WMO-Wettercode.
+    static func symbol(code: Int, day: Bool) -> String {
+        switch code {
+        case 0: day ? "sun.max.fill" : "moon.stars.fill"
+        case 1, 2: day ? "cloud.sun.fill" : "cloud.moon.fill"
+        case 45, 48: "cloud.fog.fill"
+        case 51...57: "cloud.drizzle.fill"
+        case 61...67: "cloud.rain.fill"
+        case 71...77, 85, 86: "cloud.snow.fill"
+        case 80...82: "cloud.heavyrain.fill"
+        case 95...: "cloud.bolt.rain.fill"
+        default: "cloud.fill"
+        }
+    }
+
     func summary(now: Date) -> String {
         let temperature = "\(Int(current.temperature_2m.rounded()))°"
+        // Der aktuelle Wettercode kennt auch leichten Regen, der in den Stundenwerten als 0 erscheint.
+        if current.weather_code >= 51 {
+            return "\(temperature) · \([71, 73, 75, 77, 85, 86].contains(current.weather_code) ? "Schnee" : "Regen")"
+        }
         // Jeder Stundenwert ist die Summe der Stunde davor.
         guard let hour = hourly.time.indices.first(where: {
             hourly.time[$0] > now.timeIntervalSince1970 && (hourly.precipitation[$0] ?? 0) >= 0.1
@@ -311,8 +340,8 @@ func sunVector(_ date: Date) -> SIMD3<Double> {
     earthFixed(longitude: sunLongitude(date), at: date)
 }
 
-/// Mondphase als Name und beleuchteter Anteil.
-func moonText(_ date: Date) -> String {
+/// Mondphase als Name mit beleuchtetem Anteil und als Winkel: 0 Grad ist Neumond, 180 Grad Vollmond.
+func moonPhase(_ date: Date) -> (text: String, angle: Double) {
     let angle = (moonPosition(date).longitude - sunLongitude(date)).truncatingRemainder(dividingBy: 360)
     let phase = angle < 0 ? angle + 360 : angle
     // Die vier Hauptphasen gelten einen halben Tag vor und nach dem genauen Zeitpunkt, der Mond schafft 6 Grad in dieser Zeit.
@@ -326,7 +355,7 @@ func moonText(_ date: Date) -> String {
     case ..<270: "Abnehmender Mond"
     default: "Abnehmende Sichel"
     }
-    return "\(name) · \(Int(((1 - cos(phase * .pi / 180)) * 50).rounded()))%"
+    return ("\(name) · \(Int(((1 - cos(phase * .pi / 180)) * 50).rounded()))%", phase)
 }
 
 /// Nächster Mondaufgang, auf wenige Minuten genau. Nil, wenn der Mond in den nächsten 26 Stunden nicht aufgeht.
@@ -378,6 +407,15 @@ struct Air: Decodable {
         default: "extrem schlecht"
         }
         return "Luft \(level) · \(Int(index.rounded()))"
+    }
+
+    var color: Color {
+        switch current.european_aqi ?? 0 {
+        case ..<40: .green
+        case ..<60: .yellow
+        case ..<80: .orange
+        default: .red
+        }
     }
 
     /// Die zwei stärksten Pollenarten; außerhalb der Saison und Europas liefert der Dienst keine Werte.
@@ -629,6 +667,100 @@ enum Page: String, CaseIterable {
     }
 }
 
+/// Uhrzeit wie auf einer Leuchtanzeige: Ziffern aus 5 x 7 Punkten, auch die dunklen Punkte sind schwach zu sehen.
+struct MatrixClock: View {
+    let text: String
+
+    /// Eine Zahl je Zeile, jedes Bit ist ein Punkt.
+    static let digits: [[Int]] = [
+        [14, 17, 17, 17, 17, 17, 14], [4, 12, 4, 4, 4, 4, 14], [14, 17, 1, 2, 4, 8, 31], [31, 2, 4, 2, 1, 17, 14],
+        [2, 6, 10, 18, 31, 2, 2], [31, 16, 30, 1, 1, 17, 14], [6, 8, 16, 30, 17, 17, 14], [31, 1, 2, 4, 8, 8, 8],
+        [14, 17, 17, 14, 17, 17, 14], [14, 17, 17, 15, 1, 2, 12],
+    ]
+
+    var body: some View {
+        Canvas { context, size in
+            // HH:MM:SS sind sechs Ziffern zu 5, zwei Doppelpunkte zu 1 und sieben Lücken zu 1 Spalte.
+            let pitch = size.width / 39
+            var column = 0
+            for character in text {
+                let digit = character.wholeNumberValue
+                let rows = digit.map { Self.digits[$0] } ?? [0, 0, 1, 0, 1, 0, 0]
+                let width = digit == nil ? 1 : 5
+                for (row, bits) in rows.enumerated() {
+                    for x in 0..<width {
+                        let lit = bits >> (width - 1 - x) & 1 == 1
+                        guard lit || digit != nil else { continue }
+                        let dot = CGRect(x: Double(column + x) * pitch, y: Double(row) * pitch, width: pitch, height: pitch)
+                            .insetBy(dx: pitch * 0.1, dy: pitch * 0.1)
+                        context.fill(Path(ellipseIn: dot), with: .color(lit ? .mint : .white.opacity(0.08)))
+                    }
+                }
+                column += width + 1
+            }
+        }
+        .aspectRatio(39 / 7, contentMode: .fit)
+        .accessibilityElement()
+        .accessibilityLabel(text)
+    }
+}
+
+/// Der Mond mit genau dem beleuchteten Anteil. Die Systemsymbole zeigen die helle Seite auf dunklem Grund verkehrt herum.
+// shortcut: Ansicht der Nordhalbkugel, auf der Südhalbkugel wäre sie gespiegelt
+struct MoonSymbol: View {
+    let angle: Double
+
+    var body: some View {
+        Canvas { context, size in
+            let radius = size.width / 2
+            // Zunehmend ist die rechte Seite hell, abnehmend die linke.
+            let side = angle < 180 ? 1.0 : -1.0
+            let edge = cos(angle * .pi / 180)
+            func point(_ height: Double, _ width: Double) -> CGPoint {
+                CGPoint(x: radius + side * width * radius * sqrt(1 - height * height), y: radius + height * radius)
+            }
+            let heights = stride(from: -1.0, through: 1.0, by: 0.05).map { min($0, 1) }
+            var lit = Path()
+            lit.addLines(heights.map { point($0, 1) } + heights.reversed().map { point($0, edge) })
+            context.fill(Path(ellipseIn: CGRect(origin: .zero, size: size)), with: .color(.white.opacity(0.15)))
+            context.fill(lit, with: .color(Color(red: 1, green: 0.93, blue: 0.7)))
+        }
+        .frame(width: 30, height: 30)
+    }
+}
+
+/// Schwebender Astronaut mit Sicherungsleine als weiße Silhouette, gezeichnet auf einem Feld von 44 x 38 Punkten.
+struct AstronautSymbol: View {
+    var body: some View {
+        Canvas { context, _ in
+            func limb(_ points: [CGPoint], _ width: Double) {
+                var path = Path()
+                path.addLines(points)
+                context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+            }
+            func box(_ x: Double, _ y: Double, _ width: Double, _ height: Double, _ radius: Double) {
+                context.fill(Path(roundedRect: CGRect(x: x, y: y, width: width, height: height), cornerRadius: radius), with: .color(.white))
+            }
+            var line = Path()
+            line.move(to: CGPoint(x: 24, y: 23))
+            line.addCurve(to: CGPoint(x: 43, y: 27), control1: CGPoint(x: 33, y: 40), control2: CGPoint(x: 36, y: 16))
+            context.stroke(line, with: .color(.white), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+
+            box(9.5, 13, 5, 11, 1.5)
+            box(13, 13.5, 11.5, 12.5, 4)
+            limb([CGPoint(x: 22, y: 17), CGPoint(x: 29, y: 18), CGPoint(x: 32.5, y: 11.5)], 4)
+            limb([CGPoint(x: 15, y: 18), CGPoint(x: 8, y: 25), CGPoint(x: 3.5, y: 22)], 4)
+            limb([CGPoint(x: 16, y: 24), CGPoint(x: 13.5, y: 30.5), CGPoint(x: 7, y: 33.5)], 4.6)
+            limb([CGPoint(x: 21.5, y: 24), CGPoint(x: 24, y: 30), CGPoint(x: 21.5, y: 35)], 4.6)
+            context.fill(Path(ellipseIn: CGRect(x: 12.5, y: 1, width: 13, height: 13)), with: .color(.white))
+            // Das Visier ist ausgestanzt.
+            context.blendMode = .destinationOut
+            context.fill(Path(roundedRect: CGRect(x: 16.5, y: 4.2, width: 8, height: 6.2), cornerRadius: 3), with: .color(.black))
+        }
+        .frame(width: 44, height: 38)
+    }
+}
+
 struct OverlayView: View {
     @ObservedObject var usage: Usage
     @ObservedObject var location: LocationInfo
@@ -643,6 +775,7 @@ struct OverlayView: View {
         .frame(width: 280)
         .foregroundStyle(.white)
         .background(.black.opacity(0.85), in: .rect(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.25)))
         .contentShape(.rect)
         .contextMenu { Button("Beenden") { NSApp.terminate(nil) } }
         .fixedSize()
@@ -714,11 +847,32 @@ struct OverlayView: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-            TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { context in
-                Text(value(now: context.date)).font(.title3.weight(.medium)).monospacedDigit()
-                    .foregroundStyle(warning(for: usage.page) ?? .white)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+            if usage.page == .clock {
+                TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { context in
+                    VStack(alignment: .leading, spacing: 6) {
+                        caption(context.date.formatted(german.weekday(.wide).day().month(.wide)))
+                        MatrixClock(text: value(now: context.date))
+                    }
+                }
+            } else if usage.page == .limits, let limits = usage.limits {
+                caption(title)
+                bar("Jetzt", limits.session)
+                bar("Woche", limits.week)
+            } else {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        caption(title)
+                        TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { context in
+                            Text(value(now: context.date)).font(.title3.weight(.medium)).monospacedDigit()
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    // Die Flugseite braucht die ganze Breite für lange Städtenamen.
+                    if usage.page != .flight {
+                        symbol.font(.system(size: 28)).frame(minWidth: 40).accessibilityHidden(true)
+                    }
+                }
             }
             Group {
                 if usage.page == .limits, let resets = usage.limits?.resets, !resets.isEmpty {
@@ -741,6 +895,47 @@ struct OverlayView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var german: Date.FormatStyle { Date.FormatStyle(locale: Locale(identifier: "de_DE")) }
+
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+    }
+
+    // Eigener Balken, weil macOS den ProgressView in nie aktiven Fenstern grau zeichnet.
+    private func bar(_ name: String, _ percent: String) -> some View {
+        let color = Limits.warning(percent) ?? .mint
+        return HStack(spacing: 8) {
+            Text(name).frame(width: 44, alignment: .leading)
+            Capsule().fill(.white.opacity(0.15)).frame(height: 7).overlay(alignment: .leading) {
+                GeometryReader { area in
+                    Capsule().fill(color.gradient).frame(width: max(7, area.size.width * Limits.fraction(percent)))
+                }
+            }
+            Text(percent).monospacedDigit().foregroundStyle(Limits.warning(percent) ?? .white)
+                .frame(width: 38, alignment: .trailing)
+        }
+        .font(.callout.weight(.medium))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var symbol: some View {
+        switch usage.page {
+        case .clock, .limits, .flight: EmptyView()
+        case .tokens: Image(systemName: "sparkles").foregroundStyle(.orange.gradient)
+        case .weather:
+            if let now = location.weather?.current {
+                Image(systemName: Weather.symbol(code: now.weather_code, day: now.is_day == 1)).symbolRenderingMode(.multicolor)
+            }
+        case .air: Image(systemName: "leaf.fill").foregroundStyle((location.air?.color ?? .gray).gradient)
+        case .sun:
+            if let next = location.weather?.nextSunEvent(now: .now) {
+                Image(systemName: next.name == "Sonnenaufgang" ? "sunrise.fill" : "sunset.fill").symbolRenderingMode(.multicolor)
+            }
+        case .moon: MoonSymbol(angle: moonPhase(.now).angle)
+        case .iss: AstronautSymbol()
+        }
+    }
+
     private var title: String {
         switch usage.page {
         case .flight: location.kilometers.map {
@@ -755,7 +950,7 @@ struct OverlayView: View {
         // Die Mondphase stimmt auch ohne Standort, nur der Aufgang fehlt dann.
         if usage.page.needsLocation, usage.page != .moon, let problem = location.problem { return problem }
         return switch usage.page {
-        case .clock: now.formatted(date: .omitted, time: .standard)
+        case .clock: now.formatted(german.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
         case .limits: usage.limits.map { "Jetzt \($0.session) · Woche \($0.week)" } ?? "–"
         case .tokens: usage.tokens.map { "↑ \(short($0.input))  ↓ \(short($0.output))" } ?? "–"
         case .flight: location.text
@@ -764,7 +959,7 @@ struct OverlayView: View {
             "\(clockText($0.date)) · in \(durationText($0.date.timeIntervalSince(now)))"
         } ?? "–"
         case .air: location.air?.quality ?? "–"
-        case .moon: moonText(now)
+        case .moon: moonPhase(now).text
         case .iss: issText(now: now)
         }
     }
@@ -866,8 +1061,8 @@ func selfCheck() {
     precondition(warning("79", "10") == nil && warning("80", "10") == .orange && warning("5", "95") == .red)
     let resets = Limits("Current session: 5% used · 51m of 5h · resets Dec 29 at 2:20am (Europe/Berlin)\nCurrent week (all models): 9% used · day 4 of 7 · resets Jan 1, 2027 at 12pm (Europe/Berlin)")?.resets
     precondition(resets == "Neu um 2:20 · Woche ab 1.1., 12:00")
-    func weather(_ rain: [Double], snow: Double = 0) -> Weather {
-        Weather(current: .init(temperature_2m: 3.6),
+    func weather(_ rain: [Double], snow: Double = 0, code: Int = 3) -> Weather {
+        Weather(current: .init(temperature_2m: 3.6, weather_code: code, is_day: 1),
                 hourly: .init(time: [0, 3600, 7200], precipitation: rain, snowfall: [snow, snow, snow]),
                 daily: .init(sunrise: [500, 90000], sunset: [50000, 140000], temperature_2m_min: [-2.6, 0], temperature_2m_max: [4.4, 0]))
     }
@@ -894,6 +1089,14 @@ func selfCheck() {
     precondition(arrow(from: here, to: north) == "↑" && arrow(from: north, to: here) == "↓")
     precondition(arrow(from: here, to: northWest) == "↖" && arrow(from: here, to: istanbul) == "↘")
     precondition(metersText(feet: 10500) == "3.200 m")
+    precondition(weather([0, 0, 0], code: 61).summary(now: now) == "4° · Regen")
+    precondition(weather([0, 0, 0], code: 73).summary(now: now) == "4° · Schnee")
+    let symbols = (0...99).flatMap { [Weather.symbol(code: $0, day: true), Weather.symbol(code: $0, day: false)] }
+        + ["sunrise.fill", "sunset.fill", "leaf.fill"]
+        + Page.allCases.map(\.icon)
+    for name in Set(symbols) {
+        precondition(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "Symbol fehlt: \(name)")
+    }
     precondition(weather([0, 0, 0]).range == "Heute -3° bis 4°")
     precondition(Air(current: .init(european_aqi: 34, alder_pollen: 0, birch_pollen: 3, grass_pollen: 42.4, mugwort_pollen: 1)).pollen
         == "Gräser 42, Birke 3 pro m³")
@@ -913,7 +1116,7 @@ func selfCheck() {
         let expected = try! utc.parse("\(day)T\(rise):00Z")
         let found = nextMoonrise(after: expected - 6 * 3600, at: place)!
         precondition(abs(found.timeIntervalSince(expected)) < 240, "Mondaufgang \(day): \(found)")
-        precondition(moonText(try! utc.parse("\(day)T17:00:00Z")).hasPrefix(phase), "Mondphase \(day)")
+        precondition(moonPhase(try! utc.parse("\(day)T17:00:00Z")).text.hasPrefix(phase), "Mondphase \(day)")
     }
     // Gegen eine unabhängige Bahnrechnung geprüft: morgens am Ende sichtbar, nachts im Erdschatten.
     let morning = ISSPass(start: "2026-12-29T04:48:31.677Z", end: "2026-12-29T04:59:16.677Z", aos_azimuth: 287, los_azimuth: 128)
