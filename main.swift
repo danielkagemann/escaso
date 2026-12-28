@@ -107,28 +107,75 @@ func uptimeText(_ seconds: TimeInterval) -> String {
 
 // MARK: - Ansicht
 
+enum Page: String, CaseIterable {
+    case clock = "Uhrzeit"
+    case uptime = "Laufzeit"
+    case limits = "Claude-Limit verbraucht"
+    case tokens = "Claude-Tokens heute"
+
+    var icon: String {
+        switch self {
+        case .clock: "clock"
+        case .uptime: "power"
+        case .limits: "gauge.medium"
+        case .tokens: "sparkles"
+        }
+    }
+}
+
 // Kein @State: das ist im aktuellen SDK ein Makro, dessen Plugin nur mit Xcode kommt.
 @MainActor final class Usage: ObservableObject {
     @Published var tokens: Tokens?
     @Published var limits: Limits?
+    @Published var page = Page.clock
+    @Published var auto = false
+
+    func nextPage() {
+        let pages = Page.allCases
+        page = pages[(pages.firstIndex(of: page)! + 1) % pages.count]
+    }
 }
 
 struct OverlayView: View {
-    static let secondsPerPage = 5.0
     @ObservedObject var usage: Usage
 
     var body: some View {
-        TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { context in
-            let page = Int(context.date.timeIntervalSince1970 / Self.secondsPerPage) % 4
-            ZStack {
-                row(page, now: context.date).id(page).transition(.opacity)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 0) {
+                Text(usage.page.rawValue).font(.caption).foregroundStyle(.white.opacity(0.75))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                Button { usage.auto = true } label: {
+                    Text("AUTO").font(.system(size: 9, weight: .bold))
+                        .opacity(usage.auto ? 1 : 0.5)
+                        .frame(width: 34, height: 22)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help("Automatisch wechseln")
+                .accessibilityLabel("Automatisch wechseln")
+                .accessibilityAddTraits(usage.auto ? .isSelected : [])
+                ForEach(Page.allCases, id: \.self, content: tab)
             }
-            .animation(.easeInOut(duration: 0.4), value: page)
+            TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { context in
+                Text(value(now: context.date)).font(.title3.weight(.medium)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
         }
-        .frame(width: 240, height: 60)
+        .foregroundStyle(.white)
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .frame(width: 270, height: 60)
         .background(.black.opacity(0.7), in: .rect(cornerRadius: 12))
         .contentShape(.rect)
         .contextMenu { Button("Beenden") { NSApp.terminate(nil) } }
+        .task(id: usage.auto) {
+            while usage.auto {
+                // Bricht ab, sobald auto umgeschaltet wird.
+                guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+                usage.nextPage()
+            }
+        }
         .task {
             while !Task.isCancelled {
                 usage.tokens = await Task.detached(priority: .utility) { claudeTokensToday() }.value
@@ -143,41 +190,42 @@ struct OverlayView: View {
         }
     }
 
-    @ViewBuilder private func row(_ page: Int, now: Date) -> some View {
-        switch page {
-        case 0:
-            item("clock", "Uhrzeit", now.formatted(date: .omitted, time: .standard))
-        case 1:
-            item("power", "Laufzeit", uptimeText(now.timeIntervalSince(bootDate())))
-        case 2:
-            item("gauge.medium", "Claude-Limit verbraucht",
-                 usage.limits.map { "Jetzt \($0.session) · Woche \($0.week)" } ?? "–")
-        default:
-            item("sparkles", "Claude-Tokens heute",
-                 usage.tokens.map { "↑ \(short($0.input))  ↓ \(short($0.output))" } ?? "–")
+    private func tab(_ page: Page) -> some View {
+        Button {
+            usage.auto = false
+            usage.page = page
+        } label: {
+            Image(systemName: page.icon).font(.system(size: 11))
+                .opacity(usage.page == page ? 1 : 0.5)
+                .frame(width: 22, height: 22)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(page.rawValue)
+        .accessibilityLabel(page.rawValue)
+        .accessibilityAddTraits(usage.page == page ? .isSelected : [])
+    }
+
+    private func value(now: Date) -> String {
+        switch usage.page {
+        case .clock: now.formatted(date: .omitted, time: .standard)
+        case .uptime: uptimeText(now.timeIntervalSince(bootDate()))
+        case .limits: usage.limits.map { "Jetzt \($0.session) · Woche \($0.week)" } ?? "–"
+        case .tokens: usage.tokens.map { "↑ \(short($0.input))  ↓ \(short($0.output))" } ?? "–"
         }
     }
 
     private func short(_ count: Int) -> String {
         count.formatted(.number.notation(.compactName).locale(Locale(identifier: "en_US")))
     }
-
-    private func item(_ icon: String, _ title: String, _ value: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.title2).frame(width: 26).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(value).font(.title3.weight(.medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            }
-            Spacer(minLength: 0)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 14)
-        .accessibilityElement(children: .combine)
-    }
 }
 
 // MARK: - Fenster
+
+/// Der erste Klick soll sofort wirken, obwohl das Overlay nie das aktive Fenster ist.
+final class ClickThroughHostingView: NSHostingView<OverlayView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -189,7 +237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.hidesOnDeactivate = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.contentView = NSHostingView(rootView: OverlayView(usage: Usage()))
+        panel.contentView = ClickThroughHostingView(rootView: OverlayView(usage: Usage()))
         moveToCorner()
         panel.orderFrontRegardless()
         NotificationCenter.default.addObserver(self, selector: #selector(moveToCorner),
