@@ -9,7 +9,7 @@ The app is implemented in a single Swift/AppKit/SwiftUI source file (`main.swift
 - **Uhrzeit** — the current local time in dot-matrix digits, with the date.
 - **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as progress bars; bars and icon turn orange at 80% and red at 95%.
 - **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day.
-- **Nächster Flug** — the nearest airborne aircraft to the Mac's approximate location, including flight number, distance, direction, altitude, aircraft type, route, and airline when available.
+- **Nächster Flug** — the nearest airborne aircraft to the Mac, including flight number, distance, direction, altitude, aircraft type, route, and airline when available.
 - **Wetter** — the current temperature and the next precipitation or dry period based on local weather data, plus today's low and high.
 - **Luft und Pollen** — the European air quality index and the two highest pollen counts (grains per m³, Europe only, in season).
 - **Sonne** — the time until the next sunrise or sunset event.
@@ -17,6 +17,8 @@ The app is implemented in a single Swift/AppKit/SwiftUI source file (`main.swift
 - **ISS sichtbar** — the next pass of the ISS that is actually visible, with direction and maximum elevation.
 
 Use the page icons to select a view, or enable **AUTO** to advance one page every five seconds. Right-click the overlay and choose **Beenden** to quit the app.
+
+All refreshes and AUTO pause while the overlay is not visible, for example when the display is off, and resume as soon as it is visible again. If a service cannot be reached, the view says so instead of showing old data.
 
 ## Claude integration
 
@@ -77,4 +79,4 @@ The executable includes a lightweight validation mode:
 Escaso.app/Contents/MacOS/Escaso --check
 ```
 
-It checks token-log parsing and deduplication, duration formatting, Claude usage-limit and reset-time parsing, weather summaries and sun-event selection, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, altitude formatting, air quality and pollen texts, moon phases and moonrise times, and ISS visibility. It then prints the live limit and token information available on the machine.
+It checks token-log parsing and deduplication, duration formatting, Claude usage-limit and reset-time parsing, weather summaries and sun-event selection, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, altitude formatting, air quality and pollen texts, moon phases and moonrise times, ISS visibility, location rounding for every service, and decoding of sample service replies. It then prints the live limit and token information available on the machine.

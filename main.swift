@@ -160,21 +160,34 @@ func nearestAircraft(_ data: Data, to here: CLLocation) throws -> (aircraft: Air
     }.min { $0.meters < $1.meters }
 }
 
-/// Auf 0,1 Grad (rund 10 km) gerundet, damit der genaue Standort den Mac nicht verlässt.
-func areaURL(_ here: CLLocationCoordinate2D) -> URL {
-    let point = String(format: "%.1f/%.1f", here.latitude, here.longitude)
-    return URL(string: "https://api.adsb.lol/v2/point/\(point)/50")!
+/// Auf 0,1 Grad (rund 10 km) gerundet, damit der genaue Standort den Mac nicht verlässt. Jede Abfrage muss hier durch.
+func rounded(_ here: CLLocationCoordinate2D) -> (lat: String, lon: String) {
+    (String(format: "%.1f", here.latitude), String(format: "%.1f", here.longitude))
 }
 
-/// Ebenfalls auf 0,1 Grad gerundet.
+func areaURL(_ here: CLLocationCoordinate2D) -> URL {
+    let point = rounded(here)
+    return URL(string: "https://api.adsb.lol/v2/point/\(point.lat)/\(point.lon)/50")!
+}
+
 func weatherURL(_ here: CLLocationCoordinate2D) -> URL {
-    let point = String(format: "latitude=%.1f&longitude=%.1f", here.latitude, here.longitude)
-    return URL(string: "https://api.open-meteo.com/v1/forecast?\(point)&current=temperature_2m,weather_code,is_day"
+    let point = rounded(here)
+    return URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(point.lat)&longitude=\(point.lon)&current=temperature_2m,weather_code,is_day"
         + "&hourly=precipitation,snowfall&forecast_hours=13&daily=sunrise,sunset,temperature_2m_min,temperature_2m_max&forecast_days=2&timeformat=unixtime&timezone=auto")!
 }
 
 func clockText(_ date: Date) -> String {
     date.formatted(Date.FormatStyle(locale: Locale(identifier: "de_DE")).hour().minute())
+}
+
+func weekdayText(_ date: Date) -> String {
+    date.formatted(Date.FormatStyle(locale: Locale(identifier: "de_DE")).weekday(.wide))
+}
+
+func dayText(_ date: Date, now: Date) -> String {
+    let calendar = Calendar.current
+    let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day
+    return "\(days == 0 ? "heute" : days == 1 ? "morgen" : weekdayText(date)), \(clockText(date))"
 }
 
 struct Weather: Decodable {
@@ -261,15 +274,16 @@ struct Route: Decodable {
     let destination: Airport
 }
 
+struct RouteReply: Decodable {
+    struct Response: Decodable { let flightroute: Route }
+    let response: Response
+}
+
 /// Strecke zur Flugnummer; nil, wenn sie unbekannt ist (häufig bei Privat- und Militärflügen).
 func flightRoute(_ callsign: String) async -> Route? {
-    struct Reply: Decodable {
-        struct Response: Decodable { let flightroute: Route }
-        let response: Response
-    }
     guard callsign.wholeMatch(of: #/[A-Z0-9]+/#) != nil,
           let data = try? await fetch(URL(string: "https://api.adsbdb.com/v0/callsign/\(callsign)")!) else { return nil }
-    return try? JSONDecoder().decode(Reply.self, from: data).response.flightroute
+    return try? JSONDecoder().decode(RouteReply.self, from: data).response.flightroute
 }
 
 /// Himmelsrichtung vom Standort zum Flugzeug als Pfeil, Norden ist oben.
@@ -288,10 +302,10 @@ func metersText(feet: Double) -> String {
 
 // MARK: ISS
 
-/// Ebenfalls auf 0,1 Grad gerundet. Der Dienst rechnet höchstens 72 Stunden voraus.
+/// Der Dienst rechnet höchstens 72 Stunden voraus.
 func issURL(_ here: CLLocationCoordinate2D) -> URL {
-    let point = String(format: "%.1f/%.1f", here.latitude, here.longitude)
-    return URL(string: "https://api.g7vrd.co.uk/v1/satellite-passes/25544/\(point).json?minelevation=10&hours=72")!
+    let point = rounded(here)
+    return URL(string: "https://api.g7vrd.co.uk/v1/satellite-passes/25544/\(point.lat)/\(point.lon).json?minelevation=10&hours=72")!
 }
 
 /// Einheitsvektor vom Erdmittelpunkt zu einem Ort, Winkel im Bogenmaß.
@@ -377,10 +391,9 @@ func nextMoonrise(after date: Date, at here: CLLocationCoordinate2D) -> Date? {
 
 // MARK: Luft
 
-/// Ebenfalls auf 0,1 Grad gerundet.
 func airURL(_ here: CLLocationCoordinate2D) -> URL {
-    let point = String(format: "latitude=%.1f&longitude=%.1f", here.latitude, here.longitude)
-    return URL(string: "https://air-quality-api.open-meteo.com/v1/air-quality?\(point)"
+    let point = rounded(here)
+    return URL(string: "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=\(point.lat)&longitude=\(point.lon)"
         + "&current=european_aqi,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen")!
 }
 
@@ -481,12 +494,14 @@ struct ISSPass: Decodable {
     }
 }
 
+struct ISSReply: Decodable { let passes: [ISSPass] }
+
 func compass(_ azimuth: Double) -> String {
     ["N", "NO", "O", "SO", "S", "SW", "W", "NW"][(Int((azimuth / 45).rounded()) % 8 + 8) % 8]
 }
 
 @MainActor final class LocationInfo: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
-    /// Gesetzt, solange der Standort fehlt; gilt für alle Seiten, die ihn brauchen.
+    /// Gesetzt, solange der Standort fehlt; Seiten zeigen es nur, wenn sie keine aktuellen Daten haben.
     @Published var problem: String?
     @Published var text = "–"
     @Published var kilometers: Int?
@@ -500,11 +515,27 @@ func compass(_ azimuth: Double) -> String {
     private var manager: CLLocationManager?
     private var requested: [Page: Date] = [:]
     private var waiting: Set<Page> = []
+    @Published private var failed: Set<Page> = []
+
+    /// Text für Seiten ohne Daten.
+    func missing(_ page: Page) -> String {
+        problem ?? (failed.contains(page) ? "Daten nicht erreichbar" : "–")
+    }
+
+    /// Verwirft, was zu alt ist, um noch als aktuell zu gelten, etwa nach langer Pause oder ohne Standort.
+    private func dropOutdated() {
+        func age(_ page: Page) -> TimeInterval { -(requested[page] ?? .distantPast).timeIntervalSinceNow }
+        if age(.weather) > 3600 { weather = nil }
+        if age(.air) > 3600 { air = nil }
+        if age(.iss) > 86400 { sightings = nil }
+        if age(.flight) > 150 { show("–") }
+    }
 
     /// Fragt höchstens minütlich (Flug), viertelstündlich (Wetter, Luft, Sonne, Mond) oder alle drei Stunden (ISS) ab, auch wenn AUTO die Seiten öfter zeigt.
     func refresh(_ page: Page) {
         // Wetter und Sonne kommen aus derselben Abfrage.
         waiting.insert(page == .sun ? .weather : page)
+        dropOutdated()
         if manager == nil {
             // Erst hier, damit macOS nur beim Öffnen einer solchen Seite nach dem Standort fragt.
             manager = CLLocationManager()
@@ -554,33 +585,44 @@ func compass(_ azimuth: Double) -> String {
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         problem = "Standort nicht verfügbar"
+        show("–")
     }
 
     func loadISS(_ here: CLLocation) async {
-        struct Reply: Decodable { let passes: [ISSPass] }
         do {
-            sightings = try JSONDecoder().decode(Reply.self, from: await fetch(issURL(here.coordinate)))
+            sightings = try JSONDecoder().decode(ISSReply.self, from: await fetch(issURL(here.coordinate)))
                 .passes.compactMap { $0.sighting(from: here.coordinate) }
+            failed.remove(.iss)
         } catch {
-            requested[.iss] = nil
+            sightings = nil
+            fail(.iss)
         }
     }
 
     func loadAir(_ here: CLLocation) async {
         do {
             air = try JSONDecoder().decode(Air.self, from: await fetch(airURL(here.coordinate)))
+            failed.remove(.air)
         } catch {
-            requested[.air] = nil
+            air = nil
+            fail(.air)
         }
     }
 
     func loadWeather(_ here: CLLocation) async {
         do {
             weather = try JSONDecoder().decode(Weather.self, from: await fetch(weatherURL(here.coordinate)))
+            failed.remove(.weather)
         } catch {
-            // Alte Vorhersage behalten und beim nächsten Durchlauf erneut versuchen.
-            requested[.weather] = nil
+            weather = nil
+            fail(.weather)
         }
+    }
+
+    /// Ohne Zeitpunkt der letzten Abfrage versucht es der nächste Durchlauf gleich wieder.
+    private func fail(_ page: Page) {
+        failed.insert(page)
+        requested[page] = nil
     }
 
     func load(_ here: CLLocation) async {
@@ -611,12 +653,9 @@ func compass(_ azimuth: Double) -> String {
     }
 }
 
-/// Von Hand, weil Apples deutsches Format ("4 Tg., 14 Std. und 30 Min.") zu lang für die Zeile ist.
 func durationText(_ seconds: TimeInterval) -> String {
     let minutes = Int(seconds) / 60
-    let days = minutes / 1440
-    let time = "\(minutes / 60 % 24) Std \(minutes % 60) Min"
-    return days == 0 ? time : "\(days) \(days == 1 ? "Tag" : "Tage") \(time)"
+    return "\(minutes / 60) Std \(minutes % 60) Min"
 }
 
 // MARK: - Ansicht
@@ -660,6 +699,9 @@ enum Page: String, CaseIterable {
     @Published var auto = UserDefaults.standard.bool(forKey: "auto") {
         didSet { UserDefaults.standard.set(auto, forKey: "auto") }
     }
+
+    /// Falsch, solange das Overlay nicht zu sehen ist, etwa bei ausgeschaltetem Bildschirm. Dann ruhen alle Abfragen.
+    @Published var visible = true
 
     func nextPage() {
         let pages = Page.allCases
@@ -780,27 +822,28 @@ struct OverlayView: View {
         .contextMenu { Button("Beenden") { NSApp.terminate(nil) } }
         .fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { onResize($0) }
-        .task(id: usage.page) {
-            while usage.page.needsLocation, !Task.isCancelled {
+        // Jede Aufgabe startet neu, wenn das Overlay wieder zu sehen ist, und aktualisiert dann sofort.
+        .task(id: "\(usage.page) \(usage.visible)") {
+            while usage.visible, usage.page.needsLocation, !Task.isCancelled {
                 location.refresh(usage.page)
                 try? await Task.sleep(for: .seconds(60))
             }
         }
-        .task(id: usage.auto) {
-            while usage.auto {
-                // Bricht ab, sobald auto umgeschaltet wird.
+        .task(id: "\(usage.auto) \(usage.visible)") {
+            while usage.auto, usage.visible {
+                // Bricht ab, sobald sich auto oder die Sichtbarkeit ändert.
                 guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
                 usage.nextPage()
             }
         }
-        .task {
-            while !Task.isCancelled {
+        .task(id: usage.visible) {
+            while usage.visible, !Task.isCancelled {
                 usage.tokens = await Task.detached(priority: .utility) { claudeTokensToday() }.value
                 try? await Task.sleep(for: .seconds(60))
             }
         }
-        .task {
-            while !Task.isCancelled {
+        .task(id: usage.visible) {
+            while usage.visible, !Task.isCancelled {
                 usage.limits = await Task.detached(priority: .utility) { claudeLimits() }.value
                 try? await Task.sleep(for: .seconds(300))
             }
@@ -877,14 +920,14 @@ struct OverlayView: View {
             Group {
                 if usage.page == .limits, let resets = usage.limits?.resets, !resets.isEmpty {
                     Text(resets)
-                } else if usage.page == .flight, location.problem == nil, !location.details.isEmpty {
+                } else if usage.page == .flight, !location.details.isEmpty {
                     Text(location.details)
-                } else if usage.page == .iss, location.problem == nil, let next = nextSighting(now: .now) {
+                } else if usage.page == .iss, let next = nextSighting(now: .now) {
                     Text("\(compass(next.from)) → \(compass(next.to)) · bis \(Int(next.elevation.rounded()))° hoch")
                 } else if usage.page == .moon {
                     Text(location.here.map { here in
-                        nextMoonrise(after: .now, at: here).map { "Aufgang \(dayText($0))" } ?? "Heute kein Aufgang"
-                    } ?? location.problem ?? "–")
+                        nextMoonrise(after: .now, at: here).map { "Aufgang \(dayText($0, now: .now))" } ?? "Heute kein Aufgang"
+                    } ?? location.missing(.moon))
                 } else if let source = openMeteoText {
                     // Den Link verlangt die Lizenz von Open-Meteo überall, wo ihre Daten erscheinen.
                     Link("\(source)Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
@@ -947,18 +990,16 @@ struct OverlayView: View {
     }
 
     private func value(now: Date) -> String {
-        // Die Mondphase stimmt auch ohne Standort, nur der Aufgang fehlt dann.
-        if usage.page.needsLocation, usage.page != .moon, let problem = location.problem { return problem }
-        return switch usage.page {
+        switch usage.page {
         case .clock: now.formatted(german.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
-        case .limits: usage.limits.map { "Jetzt \($0.session) · Woche \($0.week)" } ?? "–"
+        case .limits: "–" // Mit Daten zeigt die Seite Balken.
         case .tokens: usage.tokens.map { "↑ \(short($0.input))  ↓ \(short($0.output))" } ?? "–"
-        case .flight: location.text
-        case .weather: location.weather?.summary(now: now) ?? "–"
+        case .flight: location.text == "–" ? location.missing(.flight) : location.text
+        case .weather: location.weather?.summary(now: now) ?? location.missing(.weather)
         case .sun: location.weather?.nextSunEvent(now: now).map {
             "\(clockText($0.date)) · in \(durationText($0.date.timeIntervalSince(now)))"
-        } ?? "–"
-        case .air: location.air?.quality ?? "–"
+        } ?? location.missing(.weather)
+        case .air: location.air?.quality ?? location.missing(.air)
         case .moon: moonPhase(now).text
         case .iss: issText(now: now)
         }
@@ -974,23 +1015,18 @@ struct OverlayView: View {
         }
     }
 
-    private func dayText(_ date: Date) -> String {
-        Calendar.current.isDateInToday(date) ? "heute, \(clockText(date))" : "morgen, \(clockText(date))"
-    }
-
     private func nextSighting(now: Date) -> Sighting? {
         location.sightings?.first { $0.end > now }
     }
 
     private func issText(now: Date) -> String {
-        guard location.sightings != nil else { return "–" }
+        guard location.sightings != nil else { return location.missing(.iss) }
         guard let next = nextSighting(now: now) else { return "3 Tage nicht sichtbar" }
         if next.start <= now { return "Jetzt!" }
         if Calendar.current.isDate(next.start, inSameDayAs: now) {
             return "\(clockText(next.start)) · in \(durationText(next.start.timeIntervalSince(now)))"
         }
-        let day = next.start.formatted(Date.FormatStyle(locale: Locale(identifier: "de_DE")).weekday(.wide))
-        return "\(day), \(clockText(next.start))"
+        return "\(weekdayText(next.start)), \(clockText(next.start))"
     }
 
     private func short(_ count: Int) -> String {
@@ -1025,6 +1061,12 @@ final class OverlayHostingView: NSHostingView<OverlayView> {
         panel.orderFrontRegardless()
         NotificationCenter.default.addObserver(self, selector: #selector(moveToCorner),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(visibilityChanged),
+                                               name: NSWindow.didChangeOcclusionStateNotification, object: panel)
+    }
+
+    @objc private func visibilityChanged() {
+        (panel.contentView as? OverlayHostingView)?.rootView.usage.visible = panel.occlusionState.contains(.visible)
     }
 
     @objc private func moveToCorner() {
@@ -1049,8 +1091,7 @@ func selfCheck() {
     collect(Data(log.utf8), since: "2026-01-02T00:00:00.000Z", into: &seen)
     precondition(seen == ["a": Tokens(input: 12, output: 5), "b": Tokens(input: 12, output: 7)])
     precondition(durationText(59 * 60) == "0 Std 59 Min")
-    precondition(durationText(86400) == "1 Tag 0 Std 0 Min")
-    precondition(durationText(4 * 86400 + 14 * 3600 + 30 * 60) == "4 Tage 14 Std 30 Min")
+    precondition(durationText(14 * 3600 + 30 * 60) == "14 Std 30 Min")
     let limits = Limits("Current session: 2% used · 8m of 5h\nCurrent week (all models): 100% used · day 4 of 7")
     precondition(limits?.session == "2%" && limits?.week == "100%")
     precondition(limits?.resets == "")
@@ -1074,6 +1115,9 @@ func selfCheck() {
     precondition(weather([0, 0, 0]).nextSunEvent(now: Date(timeIntervalSince1970: 60000))?.date.timeIntervalSince1970 == 90000)
     let here = CLLocation(latitude: 50.0333, longitude: 8.5706)
     precondition(areaURL(here.coordinate).path == "/v2/point/50.0/8.6/50")
+    for url in [areaURL, weatherURL, airURL, issURL].map({ $0(here.coordinate).absoluteString }) {
+        precondition(url.contains("50.0") && url.contains("8.6") && !url.contains("50.03") && !url.contains("8.57"), "Ungerundet: \(url)")
+    }
     let planes = #"""
         {"ac":[{"hex":"a","flight":"BODEN1","lat":50.0333,"lon":8.5706,"alt_baro":"ground"},
                {"hex":"b","flight":"FERN1","lat":51,"lon":9,"alt_baro":30000},
@@ -1123,6 +1167,34 @@ func selfCheck() {
     let night = ISSPass(start: "2026-12-29T01:34:51.677Z", end: "2026-12-29T01:45:46.677Z", aos_azimuth: 259, los_azimuth: 77)
     precondition(morning.sighting(from: place) != nil && night.sighting(from: place) == nil)
     precondition(compass(-90) == "W" && compass(359) == "N" && compass(128) == "SO")
+    let evening = Calendar.current.date(from: DateComponents(year: 2027, month: 12, day: 18, hour: 23))!
+    precondition(dayText(evening + 1800, now: evening).hasPrefix("heute") && dayText(evening + 7200, now: evening).hasPrefix("morgen"))
+    precondition(dayText(evening + 90000, now: evening).hasPrefix("Montag"))
+    // Gekürzte echte Antworten: Ein falsch geschriebenes Feld fällt hier auf statt erst auf dem Bildschirm.
+    func decode<T: Decodable>(_ type: T.Type, _ json: String) -> T { try! JSONDecoder().decode(type, from: Data(json.utf8)) }
+    let forecast = decode(Weather.self, #"""
+        {"current":{"time":1798491600,"interval":900,"temperature_2m":7.5,"weather_code":3,"is_day":0},
+         "hourly":{"time":[1798491600,1798495200],"precipitation":[0.00,0.40],"snowfall":[0.00,null]},
+         "daily":{"time":[1798412400],"sunrise":[1798442632],"sunset":[1798471825],"temperature_2m_max":[11.0],"temperature_2m_min":[4.7]}}
+        """#)
+    precondition(forecast.summary(now: Date(timeIntervalSince1970: 1798492000)) == "8° · Regen" && forecast.range == "Heute 5° bis 11°")
+    let air = decode(Air.self, #"""
+        {"current":{"time":"2026-12-28T22:00","interval":3600,"european_aqi":34,"alder_pollen":1.0,"birch_pollen":2.0,
+         "grass_pollen":3.0,"mugwort_pollen":4.0,"ragweed_pollen":5.0}}
+        """#).current
+    precondition([air.european_aqi, air.alder_pollen, air.birch_pollen, air.grass_pollen, air.mugwort_pollen, air.ragweed_pollen]
+        == [34, 1, 2, 3, 4, 5])
+    let route = decode(RouteReply.self, #"""
+        {"response":{"flightroute":{"callsign":"DLH400","callsign_iata":"LH400","airline":{"name":"Lufthansa","icao":"DLH"},
+         "origin":{"iata_code":"FRA","latitude":50.03333,"longitude":8.57056,"municipality":"Frankfurt am Main"},
+         "destination":{"iata_code":"JFK","latitude":40.6398,"longitude":-73.7789,"municipality":"New York"}}}}
+        """#).response.flightroute
+    precondition(route.callsign_iata == "LH400" && route.airline?.name == "Lufthansa" && route.destination.municipality == "New York")
+    let passes = decode(ISSReply.self, #"""
+        {"norad_id":25544,"passes":[{"start":"2026-12-29T04:48:31.677Z","tca":"2026-12-29T04:54:01.677Z",
+         "end":"2026-12-29T04:59:16.677Z","aos_azimuth":287,"los_azimuth":128,"max_elevation":45.0}]}
+        """#).passes
+    precondition(passes.first?.sighting(from: place) != nil)
     print("ok, Limits:", claudeLimits() as Any, "heute:", claudeTokensToday() as Any)
 }
 
