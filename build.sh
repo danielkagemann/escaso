@@ -8,16 +8,19 @@ cat > Escaso.app/Contents/Info.plist <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Escaso</string>
-<key>CFBundleIdentifier</key><string>local.escaso</string>
+<key>CFBundleIdentifier</key><string>com.kagemann.escaso</string>
 <key>CFBundleName</key><string>Escaso</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
-<key>NSLocationUsageDescription</key><string>Für den nächsten Flug. Der Standort wird nur auf rund 10 km gerundet verschickt.</string>
-<key>NSLocationWhenInUseUsageDescription</key><string>Für den nächsten Flug. Der Standort wird nur auf rund 10 km gerundet verschickt.</string>
+<key>NSLocationUsageDescription</key><string>Für Flug, Wetter, Luft, Sonne, Mond und ISS. Der Standort wird nur auf rund 10 km gerundet verschickt.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Für Flug, Wetter, Luft, Sonne, Mond und ISS. Der Standort wird nur auf rund 10 km gerundet verschickt.</string>
 </dict></plist>
 PLIST
 swiftc -O -target "$(uname -m)-apple-macos14.0" main.swift -o Escaso.app/Contents/MacOS/Escaso
-codesign --force --sign - Escaso.app
+# Mit einem festen Zertifikat erkennt macOS die App nach jedem Bauen wieder und behält die Standortfreigabe.
+identity=$(security find-identity -v -p codesigning | awk '/Apple Development/ { print $2; exit }')
+[ -n "$identity" ] || echo "Kein Apple-Development-Zertifikat gefunden, signiere ad hoc."
+codesign --force --sign "${identity:--}" Escaso.app
 Escaso.app/Contents/MacOS/Escaso --check

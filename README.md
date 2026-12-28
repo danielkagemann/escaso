@@ -1,16 +1,20 @@
 # Escaso
 
-Escaso is a small macOS status overlay for the top-right corner of the screen. It displays the current clock, system uptime, Claude Code usage, and nearby flight information. Views can be selected manually or cycled automatically.
+Escaso is a small macOS status overlay for the top-right corner of the screen. It displays the current clock, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, and the next visible ISS pass. Views can be selected manually or cycled automatically.
 
 The app is implemented in a single Swift/AppKit/SwiftUI source file (`main.swift`) and packaged as `Escaso.app`. It uses a borderless, non-activating panel that remains above normal windows and is available across Spaces.
 
 ## Views
 
 - **Uhrzeit** — the current local time.
-- **Laufzeit** — time elapsed since the Mac was booted, excluding sleep time.
-- **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI.
+- **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. The value and icon turn orange at 80% and red at 95%.
 - **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day.
-- **Nächster Flug** — the nearest airborne aircraft to the Mac's approximate location, including distance, direction, altitude, aircraft type, route, and airline when available.
+- **Nächster Flug** — the nearest airborne aircraft to the Mac's approximate location, including flight number, distance, direction, altitude, aircraft type, route, and airline when available.
+- **Wetter** — the current temperature and the next precipitation or dry period based on local weather data, plus today's low and high.
+- **Luft und Pollen** — the European air quality index and the two highest pollen counts (grains per m³, Europe only, in season).
+- **Sonne** — the time until the next sunrise or sunset event.
+- **Mond** — the moon phase, illuminated fraction, and next moonrise.
+- **ISS sichtbar** — the next pass of the ISS that is actually visible, with direction and maximum elevation.
 
 Use the page icons to select a view, or enable **AUTO** to advance one page every five seconds. Right-click the overlay and choose **Beenden** to quit the app.
 
@@ -20,6 +24,7 @@ Escaso reads Claude Code data locally:
 
 - Token totals are aggregated from `~/.claude/projects/**/*.jsonl` files modified today. Entries are de-duplicated by Claude message ID, with input tokens including cache creation tokens. Token data refreshes approximately every minute.
 - Usage limits are obtained by running `~/.local/bin/claude -p /usage --safe-mode --no-session-persistence`. The result refreshes approximately every five minutes.
+- When reset times are included in the CLI output, Escaso shows the session reset time and weekly reset date/time below the limit values.
 
 The Claude CLI executable must be installed at `~/.local/bin/claude`. If Claude usage data or the executable is unavailable, the corresponding overlay value is shown as `–`. Escaso does not read Claude credentials directly.
 
@@ -31,13 +36,25 @@ For the aircraft-area request, the location is rounded to approximately 0.1 degr
 
 Flight information is based on third-party ADS-B data and can be incomplete or delayed. Route data is checked for plausibility before it is shown; if the proposed route does not fit the aircraft position, only the callsign or available aircraft details are displayed.
 
+## Weather, air, and sun information
+
+The weather and sun views share one forecast; air quality and pollen come from a separate Open-Meteo request. Escaso requests a forecast from [Open-Meteo](https://open-meteo.com/) using the Mac's approximate location and refreshes it roughly every 15 minutes. The weather summary includes temperature and a precipitation event or a 12-hour dry forecast. The sun view shows the next upcoming sunrise or sunset and its time remaining.
+
+Open-Meteo attribution is shown with the weather, air, and sun data. As with the flight view, location permission and an internet connection are required.
+
+## Moon and ISS
+
+The moon phase and moonrise are calculated on the Mac, without an internet connection. Moonrise is accurate to a few minutes.
+
+ISS passes for the next 72 hours come from [g7vrd.co.uk](https://api.g7vrd.co.uk/), using the location rounded to approximately 0.1 degrees. Escaso then keeps only passes where the ISS is sunlit while it is dark at the Mac's location. Clouds are not considered.
+
 ## Requirements
 
 - macOS 14 or later
 - Apple Clang/Swift command-line tools
 - Claude CLI at `~/.local/bin/claude` for Claude usage/limit views
-- Location permission for “Nächster Flug”
-- Internet access for flight and route lookups
+- Location permission for “Nächster Flug”, “Wetter”, “Luft und Pollen”, “Sonne”, “Mond” (moonrise only), and “ISS sichtbar”
+- Internet access for flight, route, weather, air quality, and ISS lookups
 
 ## Build and run
 
@@ -48,7 +65,7 @@ From the project directory:
 open Escaso.app
 ```
 
-`build.sh` creates `Escaso.app/Contents/Info.plist`, compiles `main.swift` for macOS 14, ad-hoc signs the app, and runs the built-in `--check` self-check.
+`build.sh` creates `Escaso.app/Contents/Info.plist`, compiles `main.swift` for macOS 14, signs the app with the first “Apple Development” certificate in the keychain (ad hoc if there is none; macOS then asks for location access again after each build), and runs the built-in `--check` self-check.
 
 The app is an agent-style UI element (no Dock or menu bar item), so after launching it, its overlay should appear in the top-right corner of the primary screen.
 
@@ -60,4 +77,4 @@ The executable includes a lightweight validation mode:
 Escaso.app/Contents/MacOS/Escaso --check
 ```
 
-It checks token-log parsing and deduplication, uptime formatting, Claude usage-limit parsing, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, and altitude formatting. It then prints the live limit/token/boot information available on the machine.
+It checks token-log parsing and deduplication, duration formatting, Claude usage-limit and reset-time parsing, weather summaries and sun-event selection, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, altitude formatting, air quality and pollen texts, moon phases and moonrise times, and ISS visibility. It then prints the live limit and token information available on the machine.
