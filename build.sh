@@ -18,7 +18,7 @@ cat > Escaso.app/Contents/Info.plist <<'PLIST'
 <key>NSLocationWhenInUseUsageDescription</key><string>Für Flug, Wetter, Luft, Sonne, Mond und ISS. Der Standort wird nur auf rund 10 km gerundet verschickt.</string>
 </dict></plist>
 PLIST
-swiftc -O -target "$(uname -m)-apple-macos14.0" main.swift -o Escaso.app/Contents/MacOS/Escaso
+swiftc -O -target "$(uname -m)-apple-macos14.0" Sources/*.swift -o Escaso.app/Contents/MacOS/Escaso
 # Mit einem festen Zertifikat erkennt macOS die App nach jedem Bauen wieder und behält die Standortfreigabe.
 identity=$(security find-identity -v -p codesigning | awk '/Apple Development/ { print $2; exit }')
 [ -n "$identity" ] || echo "Kein Apple-Development-Zertifikat gefunden, signiere ad hoc."

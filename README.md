@@ -2,7 +2,7 @@
 
 Escaso is a small macOS status overlay for the top-right corner of the screen. It displays the current clock, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, and the next visible ISS pass. Views can be selected manually or cycled automatically.
 
-The app is implemented in a single Swift/AppKit/SwiftUI source file (`main.swift`) and packaged as `Escaso.app`. It uses a borderless, non-activating panel that remains above normal windows and is available across Spaces.
+The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`. It uses a borderless, non-activating panel that remains above normal windows and is available across Spaces.
 
 ## Views
 
@@ -67,9 +67,26 @@ From the project directory:
 open Escaso.app
 ```
 
-`build.sh` creates `Escaso.app/Contents/Info.plist`, compiles `main.swift` for macOS 14, signs the app with the first “Apple Development” certificate in the keychain (ad hoc if there is none; macOS then asks for location access again after each build), and runs the built-in `--check` self-check.
+`build.sh` creates `Escaso.app/Contents/Info.plist`, compiles `Sources/*.swift` for macOS 14, signs the app with the first “Apple Development” certificate in the keychain (ad hoc if there is none; macOS then asks for location access again after each build), and runs the built-in `--check` self-check.
 
 The app is an agent-style UI element (no Dock or menu bar item), so after launching it, its overlay should appear in the top-right corner of the primary screen.
+
+## Source files
+
+| File | Content |
+|---|---|
+| `main.swift` | Entry point and window |
+| `OverlayView.swift` | Pages, their state, and the overlay itself |
+| `Symbols.swift` | Hand-drawn matrix clock, moon, and astronaut |
+| `LocationInfo.swift` | Location access; decides when each service is queried and when data is outdated |
+| `Claude.swift` | Tokens from local logs, limits from the Claude CLI |
+| `Flight.swift` | Nearest aircraft and its route |
+| `Weather.swift` | Weather, sun times, air quality, and pollen |
+| `Sky.swift` | Moon calculation and visible ISS passes |
+| `Helpers.swift` | Web requests, location rounding, German time formats |
+| `Check.swift` | Self-check |
+
+To add a page, add a case to `Page` in `OverlayView.swift`; the compiler then points to the display code that needs it. If the page depends on the location, also add it to `needsLocation`, and add its source to `interval`, `maxAge`, `load`, and `clear` in `LocationInfo.swift`.
 
 ## Self-check
 

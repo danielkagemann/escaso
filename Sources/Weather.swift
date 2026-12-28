@@ -1,0 +1,123 @@
+// Wetter, Sonnenzeiten, Luftqualität und Pollen von Open-Meteo. Die Feldnamen gibt der Dienst vor.
+
+import SwiftUI
+import CoreLocation
+
+// MARK: Wetter und Sonne
+
+func weatherURL(_ here: CLLocationCoordinate2D) -> URL {
+    let point = rounded(here)
+    return URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(point.lat)&longitude=\(point.lon)&current=temperature_2m,weather_code,is_day"
+        + "&hourly=precipitation,snowfall&forecast_hours=13&daily=sunrise,sunset,temperature_2m_min,temperature_2m_max&forecast_days=2&timeformat=unixtime&timezone=auto")!
+}
+
+struct Weather: Decodable {
+    struct Current: Decodable { let temperature_2m: Double; let weather_code: Int; let is_day: Int }
+    struct Hourly: Decodable { let time: [TimeInterval]; let precipitation: [Double?]; let snowfall: [Double?] }
+    struct Daily: Decodable {
+        let sunrise: [TimeInterval]
+        let sunset: [TimeInterval]
+        let temperature_2m_min: [Double]
+        let temperature_2m_max: [Double]
+    }
+    let current: Current
+    let hourly: Hourly
+    let daily: Daily
+
+    /// Tiefst- und Höchstwert von heute.
+    var range: String? {
+        guard let low = daily.temperature_2m_min.first, let high = daily.temperature_2m_max.first else { return nil }
+        return "Heute \(Int(low.rounded()))° bis \(Int(high.rounded()))°"
+    }
+
+    /// Symbol zum WMO-Wettercode.
+    static func symbol(code: Int, day: Bool) -> String {
+        switch code {
+        case 0: day ? "sun.max.fill" : "moon.stars.fill"
+        case 1, 2: day ? "cloud.sun.fill" : "cloud.moon.fill"
+        case 45, 48: "cloud.fog.fill"
+        case 51...57: "cloud.drizzle.fill"
+        case 61...67: "cloud.rain.fill"
+        case 71...77, 85, 86: "cloud.snow.fill"
+        case 80...82: "cloud.heavyrain.fill"
+        case 95...: "cloud.bolt.rain.fill"
+        default: "cloud.fill"
+        }
+    }
+
+    /// Temperatur und der nächste Niederschlag der kommenden 12 Stunden.
+    func summary(now: Date) -> String {
+        let temperature = "\(Int(current.temperature_2m.rounded()))°"
+        // Der aktuelle Wettercode kennt auch leichten Regen, der in den Stundenwerten als 0 erscheint.
+        if current.weather_code >= 51 {
+            return "\(temperature) · \([71, 73, 75, 77, 85, 86].contains(current.weather_code) ? "Schnee" : "Regen")"
+        }
+        // Jeder Stundenwert ist die Summe der Stunde davor.
+        guard let hour = hourly.time.indices.first(where: {
+            hourly.time[$0] > now.timeIntervalSince1970 && (hourly.precipitation[$0] ?? 0) >= 0.1
+        }) else { return "\(temperature) · 12 Std trocken" }
+        let kind = (hourly.snowfall[hour] ?? 0) > 0 ? "Schnee" : "Regen"
+        let start = Date(timeIntervalSince1970: hourly.time[hour] - 3600)
+        return start <= now ? "\(temperature) · \(kind)" : "\(temperature) · \(kind) ab \(clockText(start))"
+    }
+
+    // shortcut: in Polarnacht und Mitternachtssonne liefert Open-Meteo 0 Uhr als Platzhalter, bei Nutzung dort abfangen
+    func nextSunEvent(now: Date) -> (name: String, symbol: String, date: Date)? {
+        let events = daily.sunrise.map { (name: "Sonnenaufgang", symbol: "sunrise.fill", date: Date(timeIntervalSince1970: $0)) }
+            + daily.sunset.map { (name: "Sonnenuntergang", symbol: "sunset.fill", date: Date(timeIntervalSince1970: $0)) }
+        return events.filter { $0.date > now }.min { $0.date < $1.date }
+    }
+}
+
+// MARK: Luft und Pollen
+
+func airURL(_ here: CLLocationCoordinate2D) -> URL {
+    let point = rounded(here)
+    return URL(string: "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=\(point.lat)&longitude=\(point.lon)"
+        + "&current=european_aqi,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen")!
+}
+
+struct Air: Decodable {
+    struct Current: Decodable {
+        var european_aqi: Double?
+        var alder_pollen: Double?
+        var birch_pollen: Double?
+        var grass_pollen: Double?
+        var mugwort_pollen: Double?
+        var ragweed_pollen: Double?
+    }
+    let current: Current
+
+    /// Stufen des europäischen Luftqualitätsindex.
+    var quality: String {
+        guard let index = current.european_aqi else { return "–" }
+        let level = switch index {
+        case ..<20: "gut"
+        case ..<40: "ordentlich"
+        case ..<60: "mäßig"
+        case ..<80: "schlecht"
+        case ..<100: "sehr schlecht"
+        default: "extrem schlecht"
+        }
+        return "Luft \(level) · \(Int(index.rounded()))"
+    }
+
+    var color: Color {
+        switch current.european_aqi ?? 0 {
+        case ..<40: .green
+        case ..<60: .yellow
+        case ..<80: .orange
+        default: .red
+        }
+    }
+
+    /// Die zwei stärksten Pollenarten; außerhalb der Saison und Europas liefert der Dienst keine Werte.
+    var pollen: String {
+        let all = [("Erle", current.alder_pollen), ("Birke", current.birch_pollen), ("Gräser", current.grass_pollen),
+                   ("Beifuß", current.mugwort_pollen), ("Ambrosia", current.ragweed_pollen)]
+        if all.allSatisfy({ $0.1 == nil }) { return "Keine Pollendaten" }
+        let top = all.map { (name: $0.0, count: Int(($0.1 ?? 0).rounded())) }.filter { $0.count > 0 }
+            .sorted { $0.count > $1.count }.prefix(2)
+        return top.isEmpty ? "Keine Pollen" : top.map { "\($0.name) \($0.count)" }.joined(separator: ", ") + " pro m³"
+    }
+}

@@ -1,0 +1,297 @@
+// Die Oberfläche: Seiten, ihr Zustand und das Overlay selbst.
+
+import SwiftUI
+
+/// Die Seiten in der Reihenfolge ihrer Symbole. Der Text ist zugleich Titel und gespeicherte Auswahl.
+enum Page: String, CaseIterable {
+    case clock = "Uhrzeit"
+    case limits = "Claude-Limit verbraucht"
+    case tokens = "Claude-Tokens heute"
+    case flight = "Nächster Flug"
+    case weather = "Wetter"
+    case air = "Luft und Pollen"
+    case sun = "Sonne"
+    case moon = "Mond"
+    case iss = "ISS sichtbar"
+
+    var needsLocation: Bool { [.flight, .weather, .air, .sun, .moon, .iss].contains(self) }
+
+    var icon: String {
+        switch self {
+        case .clock: "clock"
+        case .limits: "gauge.medium"
+        case .tokens: "sparkles"
+        case .flight: "airplane"
+        case .weather: "cloud.sun"
+        case .air: "leaf"
+        case .sun: "sunset"
+        case .moon: "moon"
+        case .iss: "binoculars"
+        }
+    }
+}
+
+/// Zustand der Oberfläche und Claude-Nutzung.
+// Kein @State: das ist im aktuellen SDK ein Makro, dessen Plugin nur mit Xcode kommt.
+@MainActor final class Usage: ObservableObject {
+    @Published var tokens: Tokens?
+    @Published var limits: Limits?
+    // Beide Einstellungen überdauern den Neustart.
+    @Published var page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .clock {
+        didSet { UserDefaults.standard.set(page.rawValue, forKey: "page") }
+    }
+    @Published var auto = UserDefaults.standard.bool(forKey: "auto") {
+        didSet { UserDefaults.standard.set(auto, forKey: "auto") }
+    }
+
+    /// Falsch, solange das Overlay nicht zu sehen ist, etwa bei ausgeschaltetem Bildschirm. Dann ruhen alle Abfragen.
+    @Published var visible = true
+
+    func nextPage() {
+        let pages = Page.allCases
+        page = pages[(pages.firstIndex(of: page)! + 1) % pages.count]
+    }
+}
+
+/// Das ganze Overlay: oben die Symbolreihe, darunter die gewählte Seite.
+struct OverlayView: View {
+    @ObservedObject var usage: Usage
+    @ObservedObject var location: LocationInfo
+    var onResize: (CGSize) -> Void = { _ in }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            navigation.padding(.horizontal, 8).padding(.vertical, 3)
+            Rectangle().fill(.white.opacity(0.2)).frame(height: 1)
+            content.padding(.horizontal, 14).padding(.vertical, 8)
+        }
+        .frame(width: 280)
+        .foregroundStyle(.white)
+        .background(.black.opacity(0.85), in: .rect(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.25)))
+        .contentShape(.rect)
+        .contextMenu { Button("Beenden") { NSApp.terminate(nil) } }
+        .fixedSize()
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { onResize($0) }
+        // Jede Aufgabe startet neu, wenn das Overlay wieder zu sehen ist, und aktualisiert dann sofort.
+        .task(id: "\(usage.page) \(usage.visible)") {
+            while usage.visible, usage.page.needsLocation, !Task.isCancelled {
+                location.refresh(usage.page)
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        .task(id: "\(usage.auto) \(usage.visible)") {
+            while usage.auto, usage.visible {
+                // Bricht ab, sobald sich auto oder die Sichtbarkeit ändert.
+                guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+                usage.nextPage()
+            }
+        }
+        .task(id: usage.visible) {
+            while usage.visible, !Task.isCancelled {
+                usage.tokens = await Task.detached(priority: .utility) { claudeTokensToday() }.value
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        .task(id: usage.visible) {
+            while usage.visible, !Task.isCancelled {
+                usage.limits = await Task.detached(priority: .utility) { claudeLimits() }.value
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
+    }
+
+    // MARK: Symbolreihe
+
+    private func tab(_ page: Page) -> some View {
+        Button {
+            usage.auto = false
+            usage.page = page
+        } label: {
+            Image(systemName: page.icon).font(.system(size: 11))
+                .foregroundStyle(warning(for: page) ?? .white)
+                .opacity(usage.page == page || warning(for: page) != nil ? 1 : 0.5)
+                .frame(maxWidth: .infinity, minHeight: 22)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(page.rawValue)
+        .accessibilityLabel(page.rawValue)
+        .accessibilityAddTraits(usage.page == page ? .isSelected : [])
+    }
+
+    /// Auch das Symbol färbt sich, damit die Warnung auf jeder Seite auffällt. Der höhere der beiden Werte zählt.
+    private func warning(for page: Page) -> Color? {
+        guard page == .limits, let limits = usage.limits else { return nil }
+        return Limits.warning(max(limits.session, limits.week))
+    }
+
+    private var navigation: some View {
+        HStack(spacing: 0) {
+            Button { usage.auto = true } label: {
+                Text("AUTO").font(.system(size: 9, weight: .bold))
+                    .opacity(usage.auto ? 1 : 0.5)
+                    .frame(width: 34, height: 22)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help("Automatisch wechseln")
+            .accessibilityLabel("Automatisch wechseln")
+            .accessibilityAddTraits(usage.auto ? .isSelected : [])
+            ForEach(Page.allCases, id: \.self, content: tab)
+        }
+    }
+
+    // MARK: Seiteninhalt
+
+    /// Uhr und Limits haben eine eigene Darstellung, alle anderen Seiten Titel, Hauptzeile und Symbol.
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if usage.page == .clock {
+                TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { context in
+                    VStack(alignment: .leading, spacing: 6) {
+                        caption(context.date.formatted(style.weekday(.wide).day().month(.wide)))
+                        MatrixClock(text: value(now: context.date))
+                    }
+                }
+            } else if usage.page == .limits, let limits = usage.limits {
+                caption(title)
+                bar("Jetzt", limits.session)
+                bar("Woche", limits.week)
+            } else {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        caption(title)
+                        TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { context in
+                            Text(value(now: context.date)).font(.title3.weight(.medium)).monospacedDigit()
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    // Die Flugseite braucht die ganze Breite für lange Städtenamen.
+                    if usage.page != .flight {
+                        symbol.font(.system(size: 28)).frame(minWidth: 40).accessibilityHidden(true)
+                    }
+                }
+            }
+            details.font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var style: Date.FormatStyle { Date.FormatStyle(locale: german) }
+
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+    }
+
+    // Eigener Balken, weil macOS den ProgressView in nie aktiven Fenstern grau zeichnet.
+    private func bar(_ name: String, _ percent: Double) -> some View {
+        let warning = Limits.warning(percent)
+        return HStack(spacing: 8) {
+            Text(name).frame(width: 44, alignment: .leading)
+            Capsule().fill(.white.opacity(0.15)).frame(height: 7).overlay(alignment: .leading) {
+                GeometryReader { area in
+                    // Mindestens so breit wie hoch, sonst wäre der Balken bei 0 % kein Kreis mehr.
+                    Capsule().fill((warning ?? .mint).gradient).frame(width: max(7, area.size.width * min(1, percent / 100)))
+                }
+            }
+            Text("\(Int(percent.rounded()))%").monospacedDigit().foregroundStyle(warning ?? .white)
+                .frame(width: 38, alignment: .trailing)
+        }
+        .font(.callout.weight(.medium))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        switch usage.page {
+        case .flight: location.flight?.title ?? usage.page.rawValue
+        case .sun: location.weather?.nextSunEvent(now: .now)?.name ?? usage.page.rawValue
+        default: usage.page.rawValue
+        }
+    }
+
+    /// Die große Hauptzeile.
+    private func value(now: Date) -> String {
+        switch usage.page {
+        case .clock: now.formatted(style.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
+        case .limits: "–" // Mit Daten zeigt die Seite Balken.
+        case .tokens: usage.tokens.map { "↑ \(short($0.input))  ↓ \(short($0.output))" } ?? "–"
+        case .flight: location.flight?.text ?? location.missing(.flight)
+        case .weather: location.weather?.summary(now: now) ?? location.missing(.weather)
+        case .air: location.air?.quality ?? location.missing(.air)
+        case .sun: location.weather?.nextSunEvent(now: now).map {
+            "\(clockText($0.date)) · in \(durationText($0.date.timeIntervalSince(now)))"
+        } ?? location.missing(.weather)
+        case .moon: moonPhase(now).text
+        case .iss: issText(now: now)
+        }
+    }
+
+    /// Die kleine dritte Zeile.
+    @ViewBuilder private var details: some View {
+        switch usage.page {
+        case .clock, .tokens: EmptyView()
+        case .limits: if let resets = usage.limits?.resets, !resets.isEmpty { Text(resets) }
+        case .flight: if let details = location.flight?.details, !details.isEmpty { Text(details) }
+        case .weather: if let weather = location.weather { openMeteoLink(weather.range.map { "\($0) · " } ?? "Daten: ") }
+        case .air: if let air = location.air { openMeteoLink("\(air.pollen) · ") }
+        case .sun: if location.weather != nil { openMeteoLink("Daten: ") }
+        case .moon: Text(moonriseText)
+        case .iss:
+            if let next = nextSighting(now: .now) {
+                Text("\(compass(next.from)) → \(compass(next.to)) · bis \(Int(next.elevation.rounded()))° hoch")
+            }
+        }
+    }
+
+    /// Den Link verlangt die Lizenz von Open-Meteo überall, wo ihre Daten erscheinen.
+    private func openMeteoLink(_ prefix: String) -> some View {
+        Link("\(prefix)Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
+    }
+
+    @ViewBuilder private var symbol: some View {
+        switch usage.page {
+        case .clock, .limits, .flight: EmptyView()
+        case .tokens: Image(systemName: "sparkles").foregroundStyle(.orange.gradient)
+        case .weather:
+            if let now = location.weather?.current {
+                Image(systemName: Weather.symbol(code: now.weather_code, day: now.is_day == 1)).symbolRenderingMode(.multicolor)
+            }
+        case .air: Image(systemName: "leaf.fill").foregroundStyle((location.air?.color ?? .gray).gradient)
+        case .sun:
+            if let next = location.weather?.nextSunEvent(now: .now) {
+                Image(systemName: next.symbol).symbolRenderingMode(.multicolor)
+            }
+        case .moon: MoonSymbol(angle: moonPhase(.now).angle)
+        case .iss: AstronautSymbol()
+        }
+    }
+
+    // MARK: Texte
+
+    private var moonriseText: String {
+        guard let here = location.here else { return location.missing(.moon) }
+        guard let rise = nextMoonrise(after: .now, at: here) else { return "Heute kein Aufgang" }
+        return "Aufgang \(dayText(rise, now: .now))"
+    }
+
+    private func nextSighting(now: Date) -> Sighting? {
+        location.sightings?.first { $0.end > now }
+    }
+
+    private func issText(now: Date) -> String {
+        guard location.sightings != nil else { return location.missing(.iss) }
+        guard let next = nextSighting(now: now) else { return "3 Tage nicht sichtbar" }
+        if next.start <= now { return "Jetzt!" }
+        if Calendar.current.isDate(next.start, inSameDayAs: now) {
+            return "\(clockText(next.start)) · in \(durationText(next.start.timeIntervalSince(now)))"
+        }
+        return "\(weekdayText(next.start)), \(clockText(next.start))"
+    }
+
+    /// Große Zahlen kurz, etwa 93K. Englisch, weil Deutsch daraus "93.000" macht.
+    private func short(_ count: Int) -> String {
+        count.formatted(.number.notation(.compactName).locale(Locale(identifier: "en_US")))
+    }
+}
