@@ -1,4 +1,4 @@
-// Eine Katze aus Leuchtpunkten, die jede Minute von links nach rechts durch das Overlay läuft.
+// Eine Katze aus Leuchtpunkten, die alle fünf Minuten von links nach rechts durch das Overlay läuft.
 
 import SwiftUI
 

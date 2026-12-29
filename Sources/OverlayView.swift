@@ -163,7 +163,7 @@ struct OverlayView: View {
         }
         .task(id: "\(usage.visible) \(usage.catEnabled)") {
             while usage.visible, usage.catEnabled {
-                guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
+                guard (try? await Task.sleep(for: .seconds(300))) != nil else { return }
                 usage.catStart = .now
             }
         }

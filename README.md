@@ -19,7 +19,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 Use the page icons to select a view, or enable **AUTO** to advance one page every five seconds. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages disappear from the icon row and from AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
-Every minute a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead.
+Every five minutes a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead.
 
 All refreshes, AUTO, and the cat pause while the overlay is not visible, for example when the display is off, and resume as soon as it is visible again. If a service cannot be reached, the view says so instead of showing old data.
 
