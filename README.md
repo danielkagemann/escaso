@@ -1,6 +1,6 @@
 # Escaso
 
-Escaso is a small macOS status overlay for the top-right corner of the screen. It displays the current clock, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, and the next visible ISS pass. Views can be selected manually or cycled automatically.
+Escaso is a small macOS status overlay for the top-right corner of the screen. It displays the current clock, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, the next visible ISS pass, and a historical event of the day. Views can be selected manually or cycled automatically.
 
 The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`. It uses a borderless, non-activating panel that remains above normal windows and is available across Spaces.
 
@@ -15,6 +15,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 - **Sonne** — the time until the next sunrise or sunset event.
 - **Mond** — the moon phase, illuminated fraction, and next moonrise.
 - **ISS sichtbar** — the next pass of the ISS that is actually visible, with direction and maximum elevation.
+- **An diesem Tag** — one historical event of this date from the German Wikipedia. It stays the same all day.
 
 Use the page icons to select a view, or enable **AUTO** to advance one page every five seconds. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages disappear from the icon row and from AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
@@ -52,13 +53,17 @@ The moon phase and moonrise are calculated on the Mac, without an internet conne
 
 ISS passes for the next 72 hours come from [g7vrd.co.uk](https://api.g7vrd.co.uk/), using the location rounded to approximately 0.1 degrees. Escaso then keeps only passes where the ISS is sunlit while it is dark at the Mac's location. Clouds are not considered.
 
+## On this day
+
+The event list comes from the [German Wikipedia](https://de.wikipedia.org/) (text licensed under CC BY-SA) and is loaded once a day, when the view is first opened. Only the date is sent. Escaso picks one event short enough for three lines; the next year brings a different one.
+
 ## Requirements
 
 - macOS 14 or later
 - Apple Clang/Swift command-line tools
 - Claude CLI at `~/.local/bin/claude` for Claude usage/limit views
 - Location permission for “Nächster Flug”, “Wetter”, “Luft und Pollen”, “Sonne”, “Mond” (moonrise only), and “ISS sichtbar”
-- Internet access for flight, route, weather, air quality, and ISS lookups
+- Internet access for flight, route, weather, air quality, ISS, and Wikipedia lookups
 
 ## Build and run
 
@@ -85,6 +90,7 @@ The app is an agent-style UI element (no Dock or menu bar item), so after launch
 | `Flight.swift` | Nearest aircraft and its route |
 | `Weather.swift` | Weather, sun times, air quality, and pollen |
 | `Sky.swift` | Moon calculation and visible ISS passes |
+| `History.swift` | Historical event of the day |
 | `Helpers.swift` | Web requests, location rounding, German time formats |
 | `Check.swift` | Self-check |
 
@@ -98,4 +104,4 @@ The executable includes a lightweight validation mode:
 Escaso.app/Contents/MacOS/Escaso --check
 ```
 
-It checks page selection, token-log parsing and deduplication, duration formatting, Claude usage-limit and reset-time parsing, weather summaries and sun-event selection, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, altitude and speed formatting, air quality, UV, and pollen texts, moon phases and moonrise times, ISS visibility, location rounding for every service, and decoding of sample service replies. It then prints the live limit and token information available on the machine.
+It checks page selection, token-log parsing and deduplication, duration formatting, Claude usage-limit and reset-time parsing, weather summaries and sun-event selection, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, altitude and speed formatting, air quality, UV, and pollen texts, moon phases and moonrise times, ISS visibility, location rounding for every service, historical event selection, and decoding of sample service replies. It then prints the live limit and token information available on the machine.

@@ -27,7 +27,7 @@ func selfCheck() {
 
     // Seitenauswahl: Ausgeblendete werden übersprungen, nach der letzten geht es vorn weiter
     precondition(Page.clock.next(hidden: []) == .limits && Page.clock.next(hidden: [.limits, .tokens]) == .flight)
-    precondition(Page.iss.next(hidden: [.clock]) == .limits)
+    precondition(Page.history.next(hidden: [.clock]) == .limits)
     precondition(Page.moon.next(hidden: Set(Page.allCases).subtracting([.moon])) == .moon)
 
     // Zeitangaben
@@ -152,6 +152,14 @@ func selfCheck() {
          "end":"2026-12-29T04:59:16.677Z","aos_azimuth":287,"los_azimuth":128,"max_elevation":45.0}]}
         """#).passes
     precondition(passes.first?.sighting(from: place) != nil)
+
+    // An diesem Tag: Auswahl nach Jahr, zu lange Texte nur im Notfall
+    let long = String(repeating: "x", count: 111)
+    let history = decode(HistoryReply.self, #"{"events":[{"text":"A","year":1911,"pages":[]},{"text":"\#(long)","year":1950},{"text":"B","year":-44}]}"#)
+    precondition(history.pick(year: 2026)?.yearText == "1911" && history.pick(year: 2027)?.yearText == "44 v. Chr.")
+    precondition(HistoryReply(events: [history.events[1]]).pick(year: 2026)?.year == 1950 && HistoryReply(events: []).pick(year: 2026) == nil)
+    let july = Calendar.current.date(from: DateComponents(year: 2027, month: 7, day: 4))!
+    precondition(historyURL(july).path.hasSuffix("/events/07/04"))
 
     print("ok, Limits:", claudeLimits() as Any, "heute:", claudeTokensToday() as Any)
 }

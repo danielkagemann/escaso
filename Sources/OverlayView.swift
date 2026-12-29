@@ -13,6 +13,7 @@ enum Page: String, CaseIterable {
     case sun = "Sonne"
     case moon = "Mond"
     case iss = "ISS sichtbar"
+    case history = "An diesem Tag"
 
     var needsLocation: Bool { [.flight, .weather, .air, .sun, .moon, .iss].contains(self) }
 
@@ -27,6 +28,7 @@ enum Page: String, CaseIterable {
         case .sun: "sunset"
         case .moon: "moon"
         case .iss: "binoculars"
+        case .history: "scroll"
         }
     }
 
@@ -37,11 +39,15 @@ enum Page: String, CaseIterable {
     }
 }
 
-/// Zustand der Oberfläche und Claude-Nutzung.
+/// Zustand der Oberfläche und alle Daten, die keinen Standort brauchen.
 // Kein @State: das ist im aktuellen SDK ein Makro, dessen Plugin nur mit Xcode kommt.
 @MainActor final class Usage: ObservableObject {
     @Published var tokens: Tokens?
     @Published var limits: Limits?
+    @Published private(set) var event: HistoryEvent?
+    @Published private(set) var eventFailed = false
+    /// Der Tag, für den das Ereignis geladen ist oder gerade lädt.
+    private var eventDay: Date?
     // Diese Einstellungen überdauern den Neustart.
     @Published var page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .clock {
         didSet { UserDefaults.standard.set(page.rawValue, forKey: "page") }
@@ -59,6 +65,24 @@ enum Page: String, CaseIterable {
 
     /// Falsch, solange das Overlay nicht zu sehen ist, etwa bei ausgeschaltetem Bildschirm. Dann ruhen alle Abfragen.
     @Published var visible = true
+
+    /// Lädt höchstens einmal am Tag; nach einem Fehler versucht es der nächste Aufruf erneut.
+    func refreshEvent() {
+        let today = Calendar.current.startOfDay(for: .now)
+        guard eventDay != today else { return }
+        eventDay = today
+        event = nil
+        // Eigene Aufgabe, damit AUTO den Download beim Weiterblättern nicht abbricht.
+        Task {
+            do {
+                event = try await historyEvent(on: today)
+                eventFailed = false
+            } catch {
+                eventFailed = true
+                eventDay = nil
+            }
+        }
+    }
 
     func nextPage() { page = page.next(hidden: hidden) }
 
@@ -101,6 +125,12 @@ struct OverlayView: View {
         .task(id: "\(usage.page) \(usage.visible)") {
             while usage.visible, usage.page.needsLocation, !Task.isCancelled {
                 location.refresh(usage.page)
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        .task(id: "\(usage.page) \(usage.visible)") {
+            while usage.visible, usage.page == .history, !Task.isCancelled {
+                usage.refreshEvent()
                 try? await Task.sleep(for: .seconds(60))
             }
         }
@@ -168,7 +198,7 @@ struct OverlayView: View {
 
     // MARK: Seiteninhalt
 
-    /// Uhr und Limits haben eine eigene Darstellung, alle anderen Seiten Titel, Hauptzeile und Symbol.
+    /// Uhr, Limits und Geschichte haben eine eigene Darstellung, alle anderen Seiten Titel, Hauptzeile und Symbol.
     private var content: some View {
         VStack(alignment: .leading, spacing: 2) {
             if usage.page == .clock {
@@ -182,6 +212,9 @@ struct OverlayView: View {
                 caption(title)
                 bar("Jetzt", limits.session)
                 bar("Woche", limits.week)
+            } else if usage.page == .history {
+                caption(title)
+                Text(value(now: .now)).font(.callout).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             } else {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -232,6 +265,7 @@ struct OverlayView: View {
         case .flight: location.flight?.title ?? usage.page.rawValue
         case .sun: location.weather?.nextSunEvent(now: .now)?.name ?? usage.page.rawValue
         case .weather: [usage.page.rawValue, location.weather?.feel].compactMap { $0 }.joined(separator: " · ")
+        case .history: [usage.page.rawValue, usage.event?.yearText].compactMap { $0 }.joined(separator: " · ")
         case .air: [usage.page.rawValue, location.air?.uv].compactMap { $0 }.joined(separator: " · ")
         default: usage.page.rawValue
         }
@@ -251,6 +285,7 @@ struct OverlayView: View {
         } ?? location.missing(.weather)
         case .moon: moonPhase(now).text
         case .iss: issText(now: now)
+        case .history: usage.event?.text ?? (usage.eventFailed ? "Daten nicht erreichbar" : "–")
         }
     }
 
@@ -268,6 +303,7 @@ struct OverlayView: View {
             if let next = nextSighting(now: .now) {
                 Text("\(compass(next.from)) → \(compass(next.to)) · bis \(Int(next.elevation.rounded()))° hoch")
             }
+        case .history: if usage.event != nil { Link("Quelle: Wikipedia", destination: URL(string: "https://de.wikipedia.org/")!) }
         }
     }
 
@@ -278,7 +314,7 @@ struct OverlayView: View {
 
     @ViewBuilder private var symbol: some View {
         switch usage.page {
-        case .clock, .limits, .flight: EmptyView()
+        case .clock, .limits, .flight, .history: EmptyView()
         case .tokens: Image(systemName: "sparkles").foregroundStyle(.orange.gradient)
         case .weather:
             if let now = location.weather?.current {
