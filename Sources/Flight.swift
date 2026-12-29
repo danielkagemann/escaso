@@ -18,7 +18,7 @@ func nearestFlight(to here: CLLocation) async throws -> Flight {
     let route = await flightRoute(aircraft.name)
     // Die Airline steht hinten, weil nur sie so lang ist, dass sie abgeschnitten werden kann.
     let details = [arrow(from: here, to: position) + " " + metersText(feet: aircraft.alt_baro?.feet ?? 0),
-                   aircraft.t, route?.airline?.name].compactMap { $0 }.joined(separator: " · ")
+                   aircraft.gs.map(speedText), aircraft.t, route?.airline?.name].compactMap { $0 }.joined(separator: " · ")
 
     guard let route, isPlausible(from: route.origin.location, to: route.destination.location, plane: position) else {
         return Flight(title: "Nächster Flug · \(distance)", text: aircraft.name, details: details)
@@ -37,7 +37,7 @@ func areaURL(_ here: CLLocationCoordinate2D) -> URL {
 
 struct AircraftReply: Decodable { let ac: [Aircraft] }
 
-/// Feldnamen wie bei adsb.lol: r ist das Kennzeichen, t der Flugzeugtyp.
+/// Feldnamen wie bei adsb.lol: r ist das Kennzeichen, t der Flugzeugtyp, gs das Tempo über Grund in Knoten.
 struct Aircraft: Decodable {
     /// Höhe ist eine Zahl oder am Boden der Text "ground".
     struct Altitude: Decodable {
@@ -53,6 +53,7 @@ struct Aircraft: Decodable {
     let lat: Double?
     let lon: Double?
     let alt_baro: Altitude?
+    let gs: Double?
 
     /// Flugnummer, sonst Kennzeichen, sonst Transponder-Code.
     var name: String {
@@ -117,4 +118,9 @@ func arrow(from here: CLLocation, to plane: CLLocation) -> String {
 func metersText(feet: Double) -> String {
     let meters = Int((feet * 0.3048 / 100).rounded()) * 100
     return meters.formatted(.number.locale(german)) + " m"
+}
+
+/// Auf 10 km/h gerundet.
+func speedText(knots: Double) -> String {
+    "\(Int((knots * 1.852 / 10).rounded()) * 10) km/h"
 }

@@ -7,12 +7,18 @@ import CoreLocation
 
 func weatherURL(_ here: CLLocationCoordinate2D) -> URL {
     let point = rounded(here)
-    return URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(point.lat)&longitude=\(point.lon)&current=temperature_2m,weather_code,is_day"
+    return URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(point.lat)&longitude=\(point.lon)&current=temperature_2m,apparent_temperature,wind_speed_10m,weather_code,is_day"
         + "&hourly=precipitation,snowfall&forecast_hours=13&daily=sunrise,sunset,temperature_2m_min,temperature_2m_max&forecast_days=2&timeformat=unixtime&timezone=auto")!
 }
 
 struct Weather: Decodable {
-    struct Current: Decodable { let temperature_2m: Double; let weather_code: Int; let is_day: Int }
+    struct Current: Decodable {
+        let temperature_2m: Double
+        let apparent_temperature: Double
+        let wind_speed_10m: Double
+        let weather_code: Int
+        let is_day: Int
+    }
     struct Hourly: Decodable { let time: [TimeInterval]; let precipitation: [Double?]; let snowfall: [Double?] }
     struct Daily: Decodable {
         let sunrise: [TimeInterval]
@@ -23,6 +29,11 @@ struct Weather: Decodable {
     let current: Current
     let hourly: Hourly
     let daily: Daily
+
+    /// Gefühlte Temperatur und Wind.
+    var feel: String {
+        "gefühlt \(Int(current.apparent_temperature.rounded()))° · Wind \(Int(current.wind_speed_10m.rounded())) km/h"
+    }
 
     /// Tiefst- und Höchstwert von heute.
     var range: String? {
@@ -74,12 +85,13 @@ struct Weather: Decodable {
 func airURL(_ here: CLLocationCoordinate2D) -> URL {
     let point = rounded(here)
     return URL(string: "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=\(point.lat)&longitude=\(point.lon)"
-        + "&current=european_aqi,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen")!
+        + "&current=european_aqi,uv_index,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen")!
 }
 
 struct Air: Decodable {
     struct Current: Decodable {
         var european_aqi: Double?
+        var uv_index: Double?
         var alder_pollen: Double?
         var birch_pollen: Double?
         var grass_pollen: Double?
@@ -111,13 +123,33 @@ struct Air: Decodable {
         }
     }
 
-    /// Die zwei stärksten Pollenarten; außerhalb der Saison und Europas liefert der Dienst keine Werte.
+    /// UV-Index mit den Stufen der WHO. Erst ab 3, denn darunter ist kein Sonnenschutz nötig; im Winter fehlt er dadurch meist.
+    var uv: String? {
+        let index = Int((current.uv_index ?? 0).rounded())
+        return switch index {
+        case ..<3: nil
+        case ..<6: "UV \(index) mittel"
+        case ..<8: "UV \(index) hoch"
+        case ..<11: "UV \(index) sehr hoch"
+        default: "UV \(index) extrem"
+        }
+    }
+
+    /// Die zwei am stärksten belastenden Pollenarten mit Stufe und Anzahl pro m³.
+    /// Außerhalb der Saison und Europas liefert der Dienst keine Werte.
+    // shortcut: Die Stufen von MeteoSchweiz gelten für Tagesmittel, hier zählt der Stundenwert; für genaue Angaben über 24 Std mitteln
     var pollen: String {
-        let all = [("Erle", current.alder_pollen), ("Birke", current.birch_pollen), ("Gräser", current.grass_pollen),
-                   ("Beifuß", current.mugwort_pollen), ("Ambrosia", current.ragweed_pollen)]
+        // Ab welcher Anzahl die Belastung mittel und hoch ist, hängt von der Pflanze ab.
+        let all = [("Erle", current.alder_pollen, 11, 70), ("Birke", current.birch_pollen, 11, 70),
+                   ("Gräser", current.grass_pollen, 20, 50), ("Beifuß", current.mugwort_pollen, 6, 15),
+                   ("Ambrosia", current.ragweed_pollen, 6, 11)]
         if all.allSatisfy({ $0.1 == nil }) { return "Keine Pollendaten" }
-        let top = all.map { (name: $0.0, count: Int(($0.1 ?? 0).rounded())) }.filter { $0.count > 0 }
-            .sorted { $0.count > $1.count }.prefix(2)
-        return top.isEmpty ? "Keine Pollen" : top.map { "\($0.name) \($0.count)" }.joined(separator: ", ") + " pro m³"
+        let top = all.map { name, value, medium, high in
+            let count = Int((value ?? 0).rounded())
+            return (name: name, count: count, level: count >= high ? 2 : count >= medium ? 1 : 0)
+        }
+        .filter { $0.count > 0 }.sorted { ($0.level, $0.count) > ($1.level, $1.count) }.prefix(2)
+        return top.isEmpty ? "Keine Pollen"
+            : top.map { "\($0.name) \(["gering", "mittel", "hoch"][$0.level]) \($0.count)" }.joined(separator: ", ")
     }
 }

@@ -23,14 +23,12 @@ func clockText(_ date: Date) -> String {
     date.formatted(Date.FormatStyle(locale: german).hour().minute())
 }
 
-func weekdayText(_ date: Date) -> String {
-    date.formatted(Date.FormatStyle(locale: german).weekday(.wide))
-}
-
+/// Etwa "heute, 23:49", "morgen, 05:55" oder "Montag, 05:55".
 func dayText(_ date: Date, now: Date) -> String {
     let calendar = Calendar.current
     let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day
-    return "\(days == 0 ? "heute" : days == 1 ? "morgen" : weekdayText(date)), \(clockText(date))"
+    let weekday = date.formatted(Date.FormatStyle(locale: german).weekday(.wide))
+    return "\(days == 0 ? "heute" : days == 1 ? "morgen" : weekday), \(clockText(date))"
 }
 
 func durationText(_ seconds: TimeInterval) -> String {

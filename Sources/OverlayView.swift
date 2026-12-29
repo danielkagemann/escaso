@@ -29,6 +29,12 @@ enum Page: String, CaseIterable {
         case .iss: "binoculars"
         }
     }
+
+    /// Die nächste nicht ausgeblendete Seite, nach der letzten geht es vorn weiter.
+    func next(hidden: Set<Page>) -> Page {
+        let index = Page.allCases.firstIndex(of: self)!
+        return (Page.allCases[(index + 1)...] + Page.allCases[...index]).first { !hidden.contains($0) } ?? self
+    }
 }
 
 /// Zustand der Oberfläche und Claude-Nutzung.
@@ -36,7 +42,7 @@ enum Page: String, CaseIterable {
 @MainActor final class Usage: ObservableObject {
     @Published var tokens: Tokens?
     @Published var limits: Limits?
-    // Beide Einstellungen überdauern den Neustart.
+    // Diese Einstellungen überdauern den Neustart.
     @Published var page = Page(rawValue: UserDefaults.standard.string(forKey: "page") ?? "") ?? .clock {
         didSet { UserDefaults.standard.set(page.rawValue, forKey: "page") }
     }
@@ -44,12 +50,23 @@ enum Page: String, CaseIterable {
         didSet { UserDefaults.standard.set(auto, forKey: "auto") }
     }
 
+    /// Im Rechtsklick-Menü abgewählte Seiten. Gespeichert werden sie statt der gewählten, damit neue Seiten von selbst erscheinen.
+    @Published private(set) var hidden = Set((UserDefaults.standard.stringArray(forKey: "hidden") ?? []).compactMap(Page.init)) {
+        didSet { UserDefaults.standard.set(hidden.map(\.rawValue), forKey: "hidden") }
+    }
+
+    var shownPages: [Page] { Page.allCases.filter { !hidden.contains($0) } }
+
     /// Falsch, solange das Overlay nicht zu sehen ist, etwa bei ausgeschaltetem Bildschirm. Dann ruhen alle Abfragen.
     @Published var visible = true
 
-    func nextPage() {
-        let pages = Page.allCases
-        page = pages[(pages.firstIndex(of: page)! + 1) % pages.count]
+    func nextPage() { page = page.next(hidden: hidden) }
+
+    func show(_ page: Page, _ shown: Bool) {
+        // Eine Seite muss übrig bleiben.
+        if !shown, shownPages == [page] { return }
+        if shown { hidden.remove(page) } else { hidden.insert(page) }
+        if hidden.contains(self.page) { nextPage() }
     }
 }
 
@@ -70,7 +87,14 @@ struct OverlayView: View {
         .background(.black.opacity(0.85), in: .rect(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.25)))
         .contentShape(.rect)
-        .contextMenu { Button("Beenden") { NSApp.terminate(nil) } }
+        .contextMenu {
+            ForEach(Page.allCases, id: \.self) { page in
+                Toggle(page.rawValue, isOn: Binding { !usage.hidden.contains(page) } set: { usage.show(page, $0) })
+                    .disabled(usage.shownPages == [page])
+            }
+            Divider()
+            Button("Beenden") { NSApp.terminate(nil) }
+        }
         .fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { onResize($0) }
         // Jede Aufgabe startet neu, wenn das Overlay wieder zu sehen ist, und aktualisiert dann sofort.
@@ -87,14 +111,14 @@ struct OverlayView: View {
                 usage.nextPage()
             }
         }
-        .task(id: usage.visible) {
-            while usage.visible, !Task.isCancelled {
+        .task(id: "\(usage.visible) \(usage.hidden.contains(.tokens))") {
+            while usage.visible, !usage.hidden.contains(.tokens), !Task.isCancelled {
                 usage.tokens = await Task.detached(priority: .utility) { claudeTokensToday() }.value
                 try? await Task.sleep(for: .seconds(60))
             }
         }
-        .task(id: usage.visible) {
-            while usage.visible, !Task.isCancelled {
+        .task(id: "\(usage.visible) \(usage.hidden.contains(.limits))") {
+            while usage.visible, !usage.hidden.contains(.limits), !Task.isCancelled {
                 usage.limits = await Task.detached(priority: .utility) { claudeLimits() }.value
                 try? await Task.sleep(for: .seconds(300))
             }
@@ -138,7 +162,7 @@ struct OverlayView: View {
             .help("Automatisch wechseln")
             .accessibilityLabel("Automatisch wechseln")
             .accessibilityAddTraits(usage.auto ? .isSelected : [])
-            ForEach(Page.allCases, id: \.self, content: tab)
+            ForEach(usage.shownPages, id: \.self, content: tab)
         }
     }
 
@@ -207,6 +231,8 @@ struct OverlayView: View {
         switch usage.page {
         case .flight: location.flight?.title ?? usage.page.rawValue
         case .sun: location.weather?.nextSunEvent(now: .now)?.name ?? usage.page.rawValue
+        case .weather: [usage.page.rawValue, location.weather?.feel].compactMap { $0 }.joined(separator: " · ")
+        case .air: [usage.page.rawValue, location.air?.uv].compactMap { $0 }.joined(separator: " · ")
         default: usage.page.rawValue
         }
     }
@@ -247,7 +273,7 @@ struct OverlayView: View {
 
     /// Den Link verlangt die Lizenz von Open-Meteo überall, wo ihre Daten erscheinen.
     private func openMeteoLink(_ prefix: String) -> some View {
-        Link("\(prefix)Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
+        Link("\(prefix)Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
     }
 
     @ViewBuilder private var symbol: some View {
@@ -287,7 +313,7 @@ struct OverlayView: View {
         if Calendar.current.isDate(next.start, inSameDayAs: now) {
             return "\(clockText(next.start)) · in \(durationText(next.start.timeIntervalSince(now)))"
         }
-        return "\(weekdayText(next.start)), \(clockText(next.start))"
+        return dayText(next.start, now: now)
     }
 
     /// Große Zahlen kurz, etwa 93K. Englisch, weil Deutsch daraus "93.000" macht.

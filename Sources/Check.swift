@@ -25,6 +25,11 @@ func selfCheck() {
     collect(Data(log.utf8), since: "2026-01-02T00:00:00.000Z", into: &seen)
     precondition(seen == ["a": Tokens(input: 12, output: 5), "b": Tokens(input: 12, output: 7)])
 
+    // Seitenauswahl: Ausgeblendete werden übersprungen, nach der letzten geht es vorn weiter
+    precondition(Page.clock.next(hidden: []) == .limits && Page.clock.next(hidden: [.limits, .tokens]) == .flight)
+    precondition(Page.iss.next(hidden: [.clock]) == .limits)
+    precondition(Page.moon.next(hidden: Set(Page.allCases).subtracting([.moon])) == .moon)
+
     // Zeitangaben
     precondition(durationText(59 * 60) == "0 Std 59 Min")
     precondition(durationText(14 * 3600 + 30 * 60) == "14 Std 30 Min")
@@ -40,7 +45,7 @@ func selfCheck() {
 
     // Wetter: Niederschlag, Symbole und Sonnenzeiten mit erfundenen Stundenwerten
     func weather(_ rain: [Double], snow: Double = 0, code: Int = 3) -> Weather {
-        Weather(current: .init(temperature_2m: 3.6, weather_code: code, is_day: 1),
+        Weather(current: .init(temperature_2m: 3.6, apparent_temperature: -0.6, wind_speed_10m: 13.9, weather_code: code, is_day: 1),
                 hourly: .init(time: [0, 3600, 7200], precipitation: rain, snowfall: [snow, snow, snow]),
                 daily: .init(sunrise: [500, 90000], sunset: [50000, 140000], temperature_2m_min: [-2.6, 0], temperature_2m_max: [4.4, 0]))
     }
@@ -59,6 +64,7 @@ func selfCheck() {
         precondition(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "Symbol fehlt: \(name)")
     }
     precondition(weather([0, 0, 0]).range == "Heute -3° bis 4°")
+    precondition(weather([0, 0, 0]).feel == "gefühlt -1° · Wind 14 km/h")
 
     // Rundung: Keine Abfrage darf den genauen Standort enthalten
     let here = CLLocation(latitude: 50.0333, longitude: 8.5706)
@@ -71,10 +77,11 @@ func selfCheck() {
     let planes = #"""
         {"ac":[{"hex":"a","flight":"BODEN1","lat":50.0333,"lon":8.5706,"alt_baro":"ground"},
                {"hex":"b","flight":"FERN1","lat":51,"lon":9,"alt_baro":30000},
-               {"hex":"c","flight":"NAH1    ","lat":50.1,"lon":8.6,"alt_baro":2000},
+               {"hex":"c","flight":"NAH1    ","lat":50.1,"lon":8.6,"alt_baro":2000,"gs":150.5},
                {"hex":"d","flight":"OHNEPOS","alt_baro":2000}]}
         """#
     precondition(nearestAircraft(decode(AircraftReply.self, planes).ac, to: here)?.aircraft.name == "NAH1")
+    precondition(decode(AircraftReply.self, planes).ac[2].gs == 150.5)
     let jfk = CLLocation(latitude: 40.64, longitude: -73.78)
     let teheran = CLLocation(latitude: 35.42, longitude: 51.15), istanbul = CLLocation(latitude: 41.26, longitude: 28.74)
     precondition(isPlausible(from: here, to: jfk, plane: here))
@@ -82,11 +89,15 @@ func selfCheck() {
     let north = CLLocation(latitude: 51, longitude: 8.5706), northWest = CLLocation(latitude: 50.5, longitude: 7.84)
     precondition(arrow(from: here, to: north) == "↑" && arrow(from: north, to: here) == "↓")
     precondition(arrow(from: here, to: northWest) == "↖" && arrow(from: here, to: istanbul) == "↘")
-    precondition(metersText(feet: 10500) == "3.200 m")
+    precondition(metersText(feet: 10500) == "3.200 m" && speedText(knots: 372) == "690 km/h")
 
     // Luft und Pollen
     precondition(Air(current: .init(european_aqi: 34, alder_pollen: 0, birch_pollen: 3, grass_pollen: 42.4, mugwort_pollen: 1)).pollen
-        == "Gräser 42, Birke 3 pro m³")
+        == "Gräser mittel 42, Birke gering 3")
+    // Wenige Ambrosia-Pollen belasten mehr als viele Birkenpollen.
+    precondition(Air(current: .init(birch_pollen: 60, grass_pollen: 19, ragweed_pollen: 11)).pollen == "Ambrosia hoch 11, Birke mittel 60")
+    precondition(Air(current: .init(uv_index: 2.4)).uv == nil && Air(current: .init()).uv == nil)
+    precondition(Air(current: .init(uv_index: 2.5)).uv == "UV 3 mittel" && Air(current: .init(uv_index: 8)).uv == "UV 8 sehr hoch")
     precondition(Air(current: .init(european_aqi: 34, grass_pollen: 0)).pollen == "Keine Pollen")
     precondition(Air(current: .init(european_aqi: 34)).pollen == "Keine Pollendaten")
     precondition(Air(current: .init(european_aqi: 34)).quality == "Luft ordentlich · 34")
@@ -119,17 +130,17 @@ func selfCheck() {
 
     // Gekürzte echte Antworten: Ein falsch geschriebenes Feld fällt hier auf statt erst auf dem Bildschirm.
     let forecast = decode(Weather.self, #"""
-        {"current":{"time":1798491600,"interval":900,"temperature_2m":7.5,"weather_code":3,"is_day":0},
+        {"current":{"time":1798491600,"interval":900,"temperature_2m":7.5,"apparent_temperature":4.0,"wind_speed_10m":13.9,"weather_code":3,"is_day":0},
          "hourly":{"time":[1798491600,1798495200],"precipitation":[0.00,0.40],"snowfall":[0.00,null]},
          "daily":{"time":[1798412400],"sunrise":[1798442632],"sunset":[1798471825],"temperature_2m_max":[11.0],"temperature_2m_min":[4.7]}}
         """#)
     precondition(forecast.summary(now: Date(timeIntervalSince1970: 1798492000)) == "8° · Regen" && forecast.range == "Heute 5° bis 11°")
     let air = decode(Air.self, #"""
-        {"current":{"time":"2026-12-28T22:00","interval":3600,"european_aqi":34,"alder_pollen":1.0,"birch_pollen":2.0,
+        {"current":{"time":"2026-12-28T22:00","interval":3600,"european_aqi":34,"uv_index":6.0,"alder_pollen":1.0,"birch_pollen":2.0,
          "grass_pollen":3.0,"mugwort_pollen":4.0,"ragweed_pollen":5.0}}
         """#).current
-    precondition([air.european_aqi, air.alder_pollen, air.birch_pollen, air.grass_pollen, air.mugwort_pollen, air.ragweed_pollen]
-        == [34, 1, 2, 3, 4, 5])
+    precondition([air.european_aqi, air.uv_index, air.alder_pollen, air.birch_pollen, air.grass_pollen, air.mugwort_pollen, air.ragweed_pollen]
+        == [34, 6, 1, 2, 3, 4, 5])
     let route = decode(RouteReply.self, #"""
         {"response":{"flightroute":{"callsign":"DLH400","callsign_iata":"LH400","airline":{"name":"Lufthansa","icao":"DLH"},
          "origin":{"iata_code":"FRA","latitude":50.03333,"longitude":8.57056,"municipality":"Frankfurt am Main"},
