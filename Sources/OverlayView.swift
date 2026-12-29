@@ -56,6 +56,14 @@ enum Page: String, CaseIterable {
         didSet { UserDefaults.standard.set(auto, forKey: "auto") }
     }
 
+    /// Ob die Katze vorbeikommt; anfangs an.
+    @Published var catEnabled = UserDefaults.standard.object(forKey: "cat") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(catEnabled, forKey: "cat")
+            if !catEnabled { catStart = nil }
+        }
+    }
+
     /// Im Rechtsklick-Menü abgewählte Seiten. Gespeichert werden sie statt der gewählten, damit neue Seiten von selbst erscheinen.
     @Published private(set) var hidden = Set((UserDefaults.standard.stringArray(forKey: "hidden") ?? []).compactMap(Page.init)) {
         didSet { UserDefaults.standard.set(hidden.map(\.rawValue), forKey: "hidden") }
@@ -84,6 +92,9 @@ enum Page: String, CaseIterable {
         }
     }
 
+    /// Beginn des laufenden Katzenbesuchs.
+    @Published var catStart: Date?
+
     func nextPage() { page = page.next(hidden: hidden) }
 
     func show(_ page: Page, _ shown: Bool) {
@@ -104,7 +115,15 @@ struct OverlayView: View {
         VStack(spacing: 0) {
             navigation.padding(.horizontal, 8).padding(.vertical, 3)
             Rectangle().fill(.white.opacity(0.2)).frame(height: 1)
-            content.padding(.horizontal, 14).padding(.vertical, 8)
+            Group {
+                if let start = usage.catStart {
+                    // Ein Klick schickt sie wieder weg.
+                    WalkingCat(start: start).contentShape(.rect).onTapGesture { usage.catStart = nil }
+                } else {
+                    content
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
         }
         .frame(width: 280)
         .foregroundStyle(.white)
@@ -117,6 +136,7 @@ struct OverlayView: View {
                     .disabled(usage.shownPages == [page])
             }
             Divider()
+            Toggle("Katze", isOn: $usage.catEnabled)
             Button("Beenden") { NSApp.terminate(nil) }
         }
         .fixedSize()
@@ -141,6 +161,16 @@ struct OverlayView: View {
                 usage.nextPage()
             }
         }
+        .task(id: "\(usage.visible) \(usage.catEnabled)") {
+            while usage.visible, usage.catEnabled {
+                guard (try? await Task.sleep(for: .seconds(60))) != nil else { return }
+                usage.catStart = .now
+            }
+        }
+        .task(id: usage.catStart) {
+            guard usage.catStart != nil, (try? await Task.sleep(for: .seconds(Double(WalkingCat.end) * WalkingCat.frame))) != nil else { return }
+            usage.catStart = nil
+        }
         .task(id: "\(usage.visible) \(usage.hidden.contains(.tokens))") {
             while usage.visible, !usage.hidden.contains(.tokens), !Task.isCancelled {
                 usage.tokens = await Task.detached(priority: .utility) { claudeTokensToday() }.value
@@ -161,6 +191,7 @@ struct OverlayView: View {
         Button {
             usage.auto = false
             usage.page = page
+            usage.catStart = nil
         } label: {
             Image(systemName: page.icon).font(.system(size: 11))
                 .foregroundStyle(warning(for: page) ?? .white)

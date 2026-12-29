@@ -161,5 +161,12 @@ func selfCheck() {
     let july = Calendar.current.date(from: DateComponents(year: 2027, month: 7, day: 4))!
     precondition(historyURL(july).path.hasSuffix("/events/07/04"))
 
+    // Katze: am Anfang und Ende ganz außerhalb, in der Mitte vollständig im Bild und in Bewegung
+    for tick in [0, WalkingCat.end] {
+        precondition(WalkingCat.dots(tick: tick).keys.allSatisfy { !(0..<WalkingCat.columns).contains($0.x) })
+    }
+    precondition(WalkingCat.dots(tick: 39).keys.allSatisfy { (0..<WalkingCat.columns).contains($0.x) && (0..<WalkingCat.rows).contains($0.y) })
+    precondition(WalkingCat.dots(tick: 39) != WalkingCat.dots(tick: 40))
+
     print("ok, Limits:", claudeLimits() as Any, "heute:", claudeTokensToday() as Any)
 }

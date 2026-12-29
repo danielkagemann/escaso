@@ -19,7 +19,9 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 Use the page icons to select a view, or enable **AUTO** to advance one page every five seconds. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages disappear from the icon row and from AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
-All refreshes and AUTO pause while the overlay is not visible, for example when the display is off, and resume as soon as it is visible again. If a service cannot be reached, the view says so instead of showing old data.
+Every minute a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead.
+
+All refreshes, AUTO, and the cat pause while the overlay is not visible, for example when the display is off, and resume as soon as it is visible again. If a service cannot be reached, the view says so instead of showing old data.
 
 ## Claude integration
 
@@ -85,6 +87,7 @@ The app is an agent-style UI element (no Dock or menu bar item), so after launch
 | `main.swift` | Entry point and window |
 | `OverlayView.swift` | Pages, their state, and the overlay itself |
 | `Symbols.swift` | Hand-drawn matrix clock, moon, and astronaut |
+| `Cat.swift` | The walking dot-matrix cat |
 | `LocationInfo.swift` | Location access; decides when each service is queried and when data is outdated |
 | `Claude.swift` | Tokens from local logs, limits from the Claude CLI |
 | `Flight.swift` | Nearest aircraft and its route |
@@ -104,4 +107,4 @@ The executable includes a lightweight validation mode:
 Escaso.app/Contents/MacOS/Escaso --check
 ```
 
-It checks page selection, token-log parsing and deduplication, duration formatting, Claude usage-limit and reset-time parsing, weather summaries and sun-event selection, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, altitude and speed formatting, air quality, UV, and pollen texts, moon phases and moonrise times, ISS visibility, location rounding for every service, historical event selection, and decoding of sample service replies. It then prints the live limit and token information available on the machine.
+It checks page selection, token-log parsing and deduplication, duration formatting, Claude usage-limit and reset-time parsing, weather summaries and sun-event selection, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, altitude and speed formatting, air quality, UV, and pollen texts, moon phases and moonrise times, ISS visibility, location rounding for every service, historical event selection, the cat's animation frames, and decoding of sample service replies. It then prints the live limit and token information available on the machine.
