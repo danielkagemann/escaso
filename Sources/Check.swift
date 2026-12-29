@@ -161,6 +161,20 @@ func selfCheck() {
     let july = Calendar.current.date(from: DateComponents(year: 2027, month: 7, day: 4))!
     precondition(historyURL(july).path.hasSuffix("/events/07/04"))
 
+    // Raketenstart: Vergangene und nur grob geplante werden übersprungen, eine Uhrzeit steht nur bei festem Termin
+    func launch(_ net: String, _ precision: Int) -> String {
+        #"{"net":"\#(net)","net_precision":{"id":\#(precision)},"rocket":{"configuration":{"name":"Falcon 9"}},"mission":{"name":"USSF-494"},"pad":{"location":{"name":"Vandenberg SFB, CA, USA"}}}"#
+    }
+    let launches = decode(LaunchReply.self, "{\"results\":[\(launch("2026-12-30T01:28:11Z", 0)),\(launch("2026-12-31T00:00:00Z", 7)),\(launch("2027-01-16T14:00:00Z", 2))]}")
+    let (exact, vague) = (launches.results[0], launches.results[2])
+    let liftoff = exact.date!
+    precondition(launches.next(after: liftoff - 1)?.net == exact.net && launches.next(after: liftoff)?.net == vague.net)
+    precondition(launches.next(after: vague.date!) == nil && exact.details == "Vandenberg SFB · USSF-494")
+    precondition(exact.countdown(now: liftoff - 754) == "in 12:34 Min")
+    precondition(exact.countdown(now: liftoff - 7260) == "\(clockText(liftoff)) · in 2 Std 1 Min")
+    precondition(exact.countdown(now: liftoff - 4 * 86400).hasSuffix(" · in 4 Tagen"))
+    precondition(vague.countdown(now: vague.date! - 60) == "heute")
+
     // Katze: am Anfang und Ende ganz außerhalb, in der Mitte vollständig im Bild und in Bewegung
     for tick in [0, WalkingCat.end] {
         precondition(WalkingCat.dots(tick: tick).keys.allSatisfy { !(0..<WalkingCat.columns).contains($0.x) })

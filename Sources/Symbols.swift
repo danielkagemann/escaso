@@ -1,4 +1,4 @@
-// Selbst gezeichnete Bilder: Matrixuhr, Mond und Astronaut.
+// Selbst gezeichnete Bilder: Matrixuhr, Mond, Astronaut und Rakete.
 
 import SwiftUI
 
@@ -96,5 +96,34 @@ struct AstronautSymbol: View {
             context.fill(Path(roundedRect: CGRect(x: 16.5, y: 4.2, width: 8, height: 6.2), cornerRadius: 3), with: .color(.black))
         }
         .frame(width: 44, height: 38)
+    }
+}
+
+/// Schräg aufsteigende Rakete als weiße Silhouette mit Flamme, aufrecht gezeichnet auf einem Feld von 20 x 38 Punkten.
+struct RocketSymbol: View {
+    var body: some View {
+        Canvas { context, _ in
+            func shape(_ color: Color, from start: CGPoint, _ curves: [(to: CGPoint, control: CGPoint)]) {
+                var path = Path()
+                path.move(to: start)
+                for curve in curves { path.addQuadCurve(to: curve.to, control: curve.control) }
+                context.fill(path, with: .color(color))
+            }
+            // Flamme, Flossen, dann der Rumpf mit Spitze.
+            shape(.orange, from: CGPoint(x: 7, y: 28), [(CGPoint(x: 10, y: 38), CGPoint(x: 5.5, y: 33)),
+                                                        (CGPoint(x: 13, y: 28), CGPoint(x: 14.5, y: 33))])
+            shape(.white, from: CGPoint(x: 6, y: 17), [(CGPoint(x: 1, y: 29), CGPoint(x: 0.5, y: 21)),
+                                                       (CGPoint(x: 19, y: 29), CGPoint(x: 10, y: 22)),
+                                                       (CGPoint(x: 14, y: 17), CGPoint(x: 19.5, y: 21))])
+            shape(.white, from: CGPoint(x: 10, y: 0), [(CGPoint(x: 14, y: 26.5), CGPoint(x: 18.5, y: 11)),
+                                                       (CGPoint(x: 6, y: 26.5), CGPoint(x: 10, y: 26.5)),
+                                                       (CGPoint(x: 10, y: 0), CGPoint(x: 1.5, y: 11))])
+            // Das Fenster ist ausgestanzt.
+            context.blendMode = .destinationOut
+            context.fill(Path(ellipseIn: CGRect(x: 7.4, y: 9, width: 5.2, height: 5.2)), with: .color(.black))
+        }
+        .frame(width: 20, height: 38)
+        .rotationEffect(.degrees(35))
+        .frame(width: 40, height: 38)
     }
 }

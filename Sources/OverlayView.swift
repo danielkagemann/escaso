@@ -13,6 +13,7 @@ enum Page: String, CaseIterable {
     case sun = "Sonne"
     case moon = "Mond"
     case iss = "ISS sichtbar"
+    case launch = "Raketenstart"
     case history = "An diesem Tag"
 
     var needsLocation: Bool { [.flight, .weather, .air, .sun, .moon, .iss].contains(self) }
@@ -28,6 +29,7 @@ enum Page: String, CaseIterable {
         case .sun: "sunset"
         case .moon: "moon"
         case .iss: "binoculars"
+        case .launch: "flame"
         case .history: "scroll"
         }
     }
@@ -92,6 +94,29 @@ enum Page: String, CaseIterable {
         }
     }
 
+    @Published private(set) var launches: LaunchReply?
+    @Published private(set) var launchesFailed = false
+    /// Ab wann wieder gefragt werden darf.
+    private var launchesDue = Date.distantPast
+
+    /// Alle 15 Minuten, weil sich Starts oft kurzfristig verschieben. Der Dienst erlaubt 15 Abfragen pro Stunde,
+    /// deshalb wartet auch ein neuer Versuch nach einem Fehler fünf Minuten.
+    func refreshLaunches() {
+        guard launchesDue <= .now else { return }
+        launchesDue = .now + 895
+        // Eigene Aufgabe wie beim Ereignis.
+        Task {
+            do {
+                launches = try await fetch(LaunchReply.self, from: launchURL)
+                launchesFailed = false
+            } catch {
+                launches = nil
+                launchesFailed = true
+                launchesDue = .now + 295
+            }
+        }
+    }
+
     /// Beginn des laufenden Katzenbesuchs.
     @Published var catStart: Date?
 
@@ -149,8 +174,8 @@ struct OverlayView: View {
             }
         }
         .task(id: "\(usage.page) \(usage.visible)") {
-            while usage.visible, usage.page == .history, !Task.isCancelled {
-                usage.refreshEvent()
+            while usage.visible, [.launch, .history].contains(usage.page), !Task.isCancelled {
+                if usage.page == .launch { usage.refreshLaunches() } else { usage.refreshEvent() }
                 try? await Task.sleep(for: .seconds(60))
             }
         }
@@ -296,6 +321,7 @@ struct OverlayView: View {
         case .flight: location.flight?.title ?? usage.page.rawValue
         case .sun: location.weather?.nextSunEvent(now: .now)?.name ?? usage.page.rawValue
         case .weather: [usage.page.rawValue, location.weather?.feel].compactMap { $0 }.joined(separator: " · ")
+        case .launch: [usage.page.rawValue, usage.launches?.next(after: .now)?.rocket.configuration.name].compactMap { $0 }.joined(separator: " · ")
         case .history: [usage.page.rawValue, usage.event?.yearText].compactMap { $0 }.joined(separator: " · ")
         case .air: [usage.page.rawValue, location.air?.uv].compactMap { $0 }.joined(separator: " · ")
         default: usage.page.rawValue
@@ -316,6 +342,9 @@ struct OverlayView: View {
         } ?? location.missing(.weather)
         case .moon: moonPhase(now).text
         case .iss: issText(now: now)
+        case .launch:
+            if let launches = usage.launches { launches.next(after: now)?.countdown(now: now) ?? "Kein Termin bekannt" }
+            else { usage.launchesFailed ? "Daten nicht erreichbar" : "–" }
         case .history: usage.event?.text ?? (usage.eventFailed ? "Daten nicht erreichbar" : "–")
         }
     }
@@ -334,6 +363,7 @@ struct OverlayView: View {
             if let next = nextSighting(now: .now) {
                 Text("\(compass(next.from)) → \(compass(next.to)) · bis \(Int(next.elevation.rounded()))° hoch")
             }
+        case .launch: if let next = usage.launches?.next(after: .now) { Text(next.details) }
         case .history: if usage.event != nil { Link("Quelle: Wikipedia", destination: URL(string: "https://de.wikipedia.org/")!) }
         }
     }
@@ -358,6 +388,7 @@ struct OverlayView: View {
             }
         case .moon: MoonSymbol(angle: moonPhase(.now).angle)
         case .iss: AstronautSymbol()
+        case .launch: RocketSymbol()
         }
     }
 
