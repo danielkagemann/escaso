@@ -15,9 +15,10 @@ final class OverlayHostingView: NSHostingView<OverlayView> {
     private var size = NSSize(width: 280, height: 80)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Über allen Fenstern, auf allen Spaces und auch neben Vollbild-Apps.
+        // Über allen Fenstern und auf allen Spaces, außer bei Vollbild-Apps. Dort gilt es als nicht sichtbar und pausiert.
+        // Nur .fullScreenAuxiliary wegzulassen reicht nicht, dann erscheint es trotzdem.
         panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone, .stationary]
         panel.hidesOnDeactivate = false
         panel.isOpaque = false
         panel.backgroundColor = .clear

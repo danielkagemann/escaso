@@ -2,7 +2,7 @@
 
 Escaso is a small macOS status overlay for the top-right corner of the screen. It displays the current clock, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, the next visible ISS pass, the next rocket launch, and a historical event of the day. Views can be selected manually or cycled automatically.
 
-The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`. It uses a borderless, non-activating panel that remains above normal windows and is available across Spaces.
+The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`. It uses a borderless, non-activating panel that remains above normal windows and is available across Spaces, except next to fullscreen apps.
 
 ## Views
 
@@ -33,7 +33,7 @@ Use the page icons to select a view, or enable **AUTO** to advance one page ever
 
 Every five minutes a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead.
 
-All refreshes, AUTO, and the cat pause while the overlay is not visible, for example when the display is off, and resume as soon as it is visible again. If a service cannot be reached, the view says so instead of showing old data.
+All refreshes, AUTO, and the cat pause while the overlay is not visible, for example when the display is off or an app runs in fullscreen, and resume as soon as it is visible again. If a service cannot be reached, the view says so instead of showing old data.
 
 ## Claude integration
 
