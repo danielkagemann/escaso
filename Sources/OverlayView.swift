@@ -16,8 +16,6 @@ enum Page: String, CaseIterable {
     case launch = "Raketenstart"
     case history = "An diesem Tag"
 
-    var needsLocation: Bool { [.flight, .weather, .air, .sun, .moon, .iss].contains(self) }
-
     /// Die nächste oder vorige nicht ausgeblendete Seite; am Ende geht es auf der anderen Seite weiter.
     func next(hidden: Set<Page>, backwards: Bool = false) -> Page {
         let pages = backwards ? Page.allCases.reversed() : Page.allCases
@@ -102,6 +100,26 @@ enum Page: String, CaseIterable {
         }
     }
 
+    /// Wie bei LocationInfo: ob feststeht, dass die Seite nichts zu zeigen hat.
+    func isEmpty(_ page: Page) -> Bool {
+        switch page {
+        case .limits: limits == nil
+        case .tokens: tokens == nil
+        case .launch: launches.map { $0.next(after: .now) == nil } ?? launchesFailed
+        case .history: event == nil && eventFailed
+        default: false
+        }
+    }
+
+    private var lastRetry: [Page: Date] = [:]
+
+    /// Übersprungene Seiten fragen höchstens einmal pro Minute nach, auch wenn AUTO nur wenige Seiten zeigt.
+    func mayRetry(_ page: Page) -> Bool {
+        guard Date.now.timeIntervalSince(lastRetry[page] ?? .distantPast) > 55 else { return false }
+        lastRetry[page] = .now
+        return true
+    }
+
     /// Beginn des laufenden Katzenbesuchs.
     @Published var catStart: Date?
 
@@ -126,14 +144,19 @@ struct OverlayView: View {
         VStack(spacing: 0) {
             navigation.padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 6)
             Rectangle().fill(.white.opacity(0.2)).frame(height: 1)
-            Group {
+            // Übereinander, damit beim Überblenden alte und neue Seite am selben Platz liegen.
+            ZStack {
                 if let start = usage.catStart {
                     // Ein Klick schickt sie wieder weg.
                     WalkingCat(start: start).contentShape(.rect).onTapGesture { usage.catStart = nil }
                 } else {
-                    content
+                    // Ohne fixedSize würde die feste Höhe die Hauptzeile mancher Seiten verkleinern.
+                    content.fixedSize(horizontal: false, vertical: true).id(usage.page).transition(.opacity)
                 }
             }
+            // Für alle Seiten gleich, damit das Fenster nicht springt. Die Uhr und drei Zeilen Geschichte passen gerade hinein.
+            .frame(height: 76)
+            .animation(.easeInOut(duration: 0.3), value: usage.page)
             .padding(.horizontal, 18).padding(.vertical, 12)
         }
         .frame(width: 340)
@@ -155,14 +178,8 @@ struct OverlayView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { onResize($0) }
         // Jede Aufgabe startet neu, wenn das Overlay wieder zu sehen ist, und aktualisiert dann sofort.
         .task(id: "\(usage.page) \(usage.visible)") {
-            while usage.visible, usage.page.needsLocation, !Task.isCancelled {
-                location.refresh(usage.page)
-                try? await Task.sleep(for: .seconds(60))
-            }
-        }
-        .task(id: "\(usage.page) \(usage.visible)") {
-            while usage.visible, [.launch, .history].contains(usage.page), !Task.isCancelled {
-                if usage.page == .launch { usage.refreshLaunches() } else { usage.refreshEvent() }
+            while usage.visible, !Task.isCancelled {
+                refresh(usage.page)
                 try? await Task.sleep(for: .seconds(60))
             }
         }
@@ -170,7 +187,7 @@ struct OverlayView: View {
             while usage.auto, usage.visible {
                 // Bricht ab, sobald sich auto oder die Sichtbarkeit ändert.
                 guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
-                usage.nextPage()
+                advance()
             }
         }
         .task(id: "\(usage.visible) \(usage.catEnabled)") {
@@ -195,6 +212,27 @@ struct OverlayView: View {
                 try? await Task.sleep(for: .seconds(300))
             }
         }
+    }
+
+    /// Limits und Tokens laden unabhängig von der gezeigten Seite, die Uhr braucht nichts.
+    private func refresh(_ page: Page) {
+        switch page {
+        case .clock, .limits, .tokens: break
+        case .launch: usage.refreshLaunches()
+        case .history: usage.refreshEvent()
+        case .flight, .weather, .air, .sun, .moon, .iss: location.refresh(page)
+        }
+    }
+
+    /// AUTO: weiter zur nächsten Seite, die etwas zu zeigen hat. Übersprungene laden im Hintergrund neu und kommen so von selbst zurück.
+    private func advance() {
+        var page = usage.page
+        for _ in usage.shownPages {
+            page = page.next(hidden: usage.hidden)
+            guard usage.isEmpty(page) || location.isEmpty(page) else { break }
+            if usage.mayRetry(page) { refresh(page) }
+        }
+        usage.page = page
     }
 
     // MARK: Kopfzeile
@@ -291,6 +329,13 @@ struct OverlayView: View {
                 }
             }
             details.font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+            if usage.page == .weather, let curve = location.weather?.curve {
+                HStack(spacing: 8) {
+                    Curve(heights: curve.heights).accessibilityHidden(true)
+                    caption(curve.end)
+                }
+                .frame(height: 24)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

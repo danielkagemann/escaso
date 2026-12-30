@@ -39,15 +39,11 @@ Effort is a rough estimate; none of these have been tried yet.
 | **Start at login** (top pick) | A tick in the right-click menu, so Escaso opens by itself after a restart | S |
 | **Clickable pages** | A click opens the matching web page: Wikipedia article, flight on a live map, rocket launch | S–M |
 | **Swiping** | Two fingers left or right change the page, in addition to the arrows | M |
-| **Smarter AUTO** | Skips pages with nothing to show, such as "3 Tage nicht sichtbar" or "Daten nicht erreichbar" | S |
 | **Urgent pages come forward** | The last ten minutes before a rocket launch or visible ISS pass, or when rain is about to start | M |
 | **AUTO speed** | 5, 10, or 30 seconds, chosen in the menu | S |
 | **Claude limit forecast** | "reicht bis 21:40", estimated from the current pace | M |
 | **Claude tokens of the week** | Seven small bars, so today's number can be compared | M |
-| **Temperature curve** | A thin line for the next 12 hours on the weather page | M |
 | **Another event** | Click through to a different event on "An diesem Tag" | S |
-| **Soft page change** | A short fade instead of a hard jump | S |
-| **Steady height** | All pages except the clock get the same height, so the window stops jumping | S |
 
 ## Better as a signal than as a page
 

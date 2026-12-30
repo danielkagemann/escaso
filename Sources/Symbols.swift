@@ -1,4 +1,4 @@
-// Selbst gezeichnete Bilder: Matrixuhr, Mond, Astronaut und Rakete.
+// Selbst gezeichnete Bilder: Matrixuhr, Temperaturkurve, Mond, Astronaut und Rakete.
 
 import SwiftUI
 
@@ -38,6 +38,25 @@ struct MatrixClock: View {
         .aspectRatio(39 / 7, contentMode: .fit)
         .accessibilityElement()
         .accessibilityLabel(text)
+    }
+}
+
+/// Dünne Linie durch die Höhen von 0 (unten) bis 1 (oben), mit einem Punkt am Anfang für jetzt.
+struct Curve: View {
+    let heights: [Double]
+
+    var body: some View {
+        Canvas { context, size in
+            // Rand, damit Punkt und Linie nicht abgeschnitten werden.
+            let area = CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3)
+            let points = heights.enumerated().map { index, height in
+                CGPoint(x: area.minX + area.width * Double(index) / Double(heights.count - 1), y: area.maxY - area.height * height)
+            }
+            var line = Path()
+            line.addLines(points)
+            context.stroke(line, with: .color(.mint), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            context.fill(Path(ellipseIn: CGRect(x: points[0].x - 2.5, y: points[0].y - 2.5, width: 5, height: 5)), with: .color(.mint))
+        }
     }
 }
 

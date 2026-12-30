@@ -10,7 +10,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 - **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as progress bars; bars turn orange at 80% and red at 95%, and a gauge in the same colour appears at the top of every view; click it to open this one.
 - **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day.
 - **Nächster Flug** — the nearest airborne aircraft to the Mac, including flight number, distance, direction, altitude, ground speed, aircraft type, route, and airline when available.
-- **Wetter** — the current temperature and the next precipitation or dry period based on local weather data, plus the feels-like temperature, wind, and today's low and high.
+- **Wetter** — the current temperature and the next precipitation or dry period based on local weather data, plus the feels-like temperature, wind, today's low and high, and a line showing the temperature over the next 12 hours.
 - **Luft und Pollen** — the European air quality index and the two most relevant pollen types with level (gering, mittel, hoch) and count in grains per m³ (Europe only, in season). The UV index appears next to the title from 3 upwards.
 - **Sonne** — the time until the next sunrise or sunset event.
 - **Mond** — the moon phase, illuminated fraction, and next moonrise.
@@ -29,7 +29,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and sample numbers for Claude.
 
-Use the arrows at the top right to go through the views, pick one from the **…** menu next to them, or enable **AUTO** to advance one page every five seconds. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the **…** menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
+Use the arrows at the top right to go through the views, pick one from the **…** menu next to them, or enable **AUTO** to advance one page every five seconds. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the **…** menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
 Every five minutes a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead.
 
@@ -104,7 +104,7 @@ The app is an agent-style UI element (no Dock or menu bar item), so after launch
 |---|---|
 | `main.swift` | Entry point and window |
 | `OverlayView.swift` | Pages, their state, and the overlay itself |
-| `Symbols.swift` | Hand-drawn matrix clock, moon, astronaut, and rocket |
+| `Symbols.swift` | Hand-drawn matrix clock, temperature curve, moon, astronaut, and rocket |
 | `Cat.swift` | The walking dot-matrix cat |
 | `LocationInfo.swift` | Location access; decides when each service is queried and when data is outdated |
 | `Claude.swift` | Tokens from local logs, limits from the Claude CLI |
@@ -116,7 +116,7 @@ The app is an agent-style UI element (no Dock or menu bar item), so after launch
 | `Helpers.swift` | Web requests, location rounding, German time formats |
 | `Check.swift` | Self-check |
 
-To add a page, add a case to `Page` in `OverlayView.swift`; the compiler then points to the display code that needs it. If the page depends on the location, also add it to `needsLocation`, and add its source to `interval`, `maxAge`, `load`, and `clear` in `LocationInfo.swift`.
+To add a page, add a case to `Page` in `OverlayView.swift`; the compiler then points to the display code that needs it. If the page can have nothing to show, also add it to `isEmpty`, so that AUTO skips it. If it depends on the location, `isEmpty`, `interval`, `maxAge`, `load`, and `clear` in `LocationInfo.swift` need its source.
 
 ## Self-check
 
@@ -126,4 +126,4 @@ The executable includes a lightweight validation mode:
 Escaso.app/Contents/MacOS/Escaso --check
 ```
 
-It checks page selection, token-log parsing and deduplication, duration formatting, Claude usage-limit and reset-time parsing, weather summaries and sun-event selection, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, altitude and speed formatting, air quality, UV, and pollen texts, moon phases and moonrise times, ISS visibility, location rounding for every service, launch selection and countdown, historical event selection, the cat's animation frames, and decoding of sample service replies. It then prints the live limit and token information available on the machine.
+It checks page selection, token-log parsing and deduplication, duration formatting, Claude usage-limit and reset-time parsing, weather summaries, the temperature curve, and sun-event selection, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, altitude and speed formatting, air quality, UV, and pollen texts, moon phases and moonrise times, ISS visibility, location rounding for every service, launch selection and countdown, historical event selection, the cat's animation frames, and decoding of sample service replies. It then prints the live limit and token information available on the machine.

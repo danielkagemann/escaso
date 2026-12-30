@@ -34,6 +34,19 @@ import SwiftUI
         problem ?? (failed.contains(page) ? "Daten nicht erreichbar" : "–")
     }
 
+    /// Ob feststeht, dass die Seite nichts zu zeigen hat. Noch nicht Geladenes zählt nicht dazu.
+    func isEmpty(_ page: Page) -> Bool {
+        let source = page == .sun ? .weather : page
+        let unavailable = problem != nil || failed.contains(source)
+        return switch source {
+        case .flight: flight.map { $0.text == Flight.nobody } ?? unavailable
+        case .weather: weather == nil && unavailable
+        case .air: air == nil && unavailable
+        case .iss: sightings.map { !$0.contains { $0.end > .now } } ?? unavailable
+        default: false // Die Mondphase braucht keinen Standort.
+        }
+    }
+
     func refresh(_ page: Page) {
         for (source, limit) in maxAge where age(source) > limit { clear(source) }
         // Die Sonnenzeiten stecken in der Wetterabfrage.

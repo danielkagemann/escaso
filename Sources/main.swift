@@ -13,7 +13,7 @@ final class OverlayHostingView: NSHostingView<OverlayView> {
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
-    private var size = NSSize(width: 340, height: 100)
+    private var size = NSSize(width: 340, height: 135)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Über allen Fenstern und auf allen Spaces, außer bei Vollbild-Apps. Dort gilt es als nicht sichtbar und pausiert.

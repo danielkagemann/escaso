@@ -6,13 +6,14 @@ import CoreLocation
 struct Flight {
     var title = "Nächster Flug"
     let text: String
+    static let nobody = "Keiner in der Nähe"
     var details = ""
 }
 
 func nearestFlight(to here: CLLocation) async throws -> Flight {
     let reply = try await fetch(AircraftReply.self, from: areaURL(here.coordinate))
     guard let (aircraft, position) = nearestAircraft(reply.ac, to: here) else {
-        return Flight(text: "Keiner in der Nähe")
+        return Flight(text: Flight.nobody)
     }
     let distance = "\(Int((position.distance(from: here) / 1000).rounded())) km"
     let route = await flightRoute(aircraft.name)

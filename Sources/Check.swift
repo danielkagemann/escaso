@@ -47,7 +47,7 @@ func selfCheck() {
     // Wetter: Niederschlag, Symbole und Sonnenzeiten mit erfundenen Stundenwerten
     func weather(_ rain: [Double], snow: Double = 0, code: Int = 3) -> Weather {
         Weather(current: .init(temperature_2m: 3.6, apparent_temperature: -0.6, wind_speed_10m: 13.9, weather_code: code, is_day: 1),
-                hourly: .init(time: [0, 3600, 7200], precipitation: rain, snowfall: [snow, snow, snow]),
+                hourly: .init(time: [0, 3600, 7200], temperature_2m: [3, nil, 5], precipitation: rain, snowfall: [snow, snow, snow]),
                 daily: .init(sunrise: [500, 90000], sunset: [50000, 140000], temperature_2m_min: [-2.6, 0], temperature_2m_max: [4.4, 0]))
     }
     let now = Date(timeIntervalSince1970: 1000)
@@ -63,6 +63,8 @@ func selfCheck() {
     for name in Set(symbols) {
         precondition(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "Symbol fehlt: \(name)")
     }
+    // Temperaturkurve: Lücken fallen weg, kleine Schwankungen bleiben flach
+    precondition(weather([0, 0, 0]).curve?.heights == [0.25, 0.75] && weather([0, 0, 0]).curve?.end.hasSuffix("Uhr: 5°") == true)
     precondition(weather([0, 0, 0]).range == "Heute -3° bis 4°")
     precondition(weather([0, 0, 0]).feel == "gefühlt -1° · Wind 14 km/h")
 
@@ -131,10 +133,10 @@ func selfCheck() {
     // Gekürzte echte Antworten: Ein falsch geschriebenes Feld fällt hier auf statt erst auf dem Bildschirm.
     let forecast = decode(Weather.self, #"""
         {"current":{"time":1798491600,"interval":900,"temperature_2m":7.5,"apparent_temperature":4.0,"wind_speed_10m":13.9,"weather_code":3,"is_day":0},
-         "hourly":{"time":[1798491600,1798495200],"precipitation":[0.00,0.40],"snowfall":[0.00,null]},
+         "hourly":{"time":[1798491600,1798495200],"temperature_2m":[7.5,-2.5],"precipitation":[0.00,0.40],"snowfall":[0.00,null]},
          "daily":{"time":[1798412400],"sunrise":[1798442632],"sunset":[1798471825],"temperature_2m_max":[11.0],"temperature_2m_min":[4.7]}}
         """#)
-    precondition(forecast.summary(now: Date(timeIntervalSince1970: 1798492000)) == "8° · Regen" && forecast.range == "Heute 5° bis 11°")
+    precondition(forecast.summary(now: Date(timeIntervalSince1970: 1798492000)) == "8° · Regen" && forecast.range == "Heute 5° bis 11°" && forecast.curve?.heights == [1, 0])
     let air = decode(Air.self, #"""
         {"current":{"time":"2026-12-28T22:00","interval":3600,"european_aqi":34,"uv_index":6.0,"alder_pollen":1.0,"birch_pollen":2.0,
          "grass_pollen":3.0,"mugwort_pollen":4.0,"ragweed_pollen":5.0}}

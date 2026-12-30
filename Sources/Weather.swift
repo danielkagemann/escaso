@@ -8,7 +8,7 @@ import CoreLocation
 func weatherURL(_ here: CLLocationCoordinate2D) -> URL {
     let point = rounded(here)
     return URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(point.lat)&longitude=\(point.lon)&current=temperature_2m,apparent_temperature,wind_speed_10m,weather_code,is_day"
-        + "&hourly=precipitation,snowfall&forecast_hours=13&daily=sunrise,sunset,temperature_2m_min,temperature_2m_max&forecast_days=2&timeformat=unixtime&timezone=auto")!
+        + "&hourly=temperature_2m,precipitation,snowfall&forecast_hours=13&daily=sunrise,sunset,temperature_2m_min,temperature_2m_max&forecast_days=2&timeformat=unixtime&timezone=auto")!
 }
 
 struct Weather: Decodable {
@@ -19,7 +19,12 @@ struct Weather: Decodable {
         let weather_code: Int
         let is_day: Int
     }
-    struct Hourly: Decodable { let time: [TimeInterval]; let precipitation: [Double?]; let snowfall: [Double?] }
+    struct Hourly: Decodable {
+        let time: [TimeInterval]
+        let temperature_2m: [Double?]
+        let precipitation: [Double?]
+        let snowfall: [Double?]
+    }
     struct Daily: Decodable {
         let sunrise: [TimeInterval]
         let sunset: [TimeInterval]
@@ -39,6 +44,18 @@ struct Weather: Decodable {
     var range: String? {
         guard let low = daily.temperature_2m_min.first, let high = daily.temperature_2m_max.first else { return nil }
         return "Heute \(Int(low.rounded()))° bis \(Int(high.rounded()))°"
+    }
+
+    /// Temperaturverlauf der nächsten 12 Stunden: Höhen von 0 (unten) bis 1 (oben) und der letzte Wert als Text, etwa "20 Uhr: 4°".
+    var curve: (heights: [Double], end: String)? {
+        let hours = zip(hourly.time, hourly.temperature_2m).compactMap { time, value in value.map { (time: time, value: $0) } }
+        guard hours.count > 1, let last = hours.last,
+              let low = hours.map(\.value).min(), let high = hours.map(\.value).max() else { return nil }
+        // Mindestens 4 Grad Spanne, sonst sähen Schwankungen von Zehntelgraden dramatisch aus.
+        let span = max(high - low, 4)
+        let bottom = (low + high - span) / 2
+        let hour = Date(timeIntervalSince1970: last.time).formatted(Date.FormatStyle(locale: german).hour())
+        return (hours.map { ($0.value - bottom) / span }, "\(hour): \(Int(last.value.rounded()))°")
     }
 
     /// Symbol zum WMO-Wettercode.
