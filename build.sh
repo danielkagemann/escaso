@@ -2,12 +2,14 @@
 # Baut Escaso.app; braucht nur die Command Line Tools.
 set -e
 cd "$(dirname "$0")"
-mkdir -p Escaso.app/Contents/MacOS
+mkdir -p Escaso.app/Contents/MacOS Escaso.app/Contents/Resources
+cp AppIcon.icns Escaso.app/Contents/Resources/
 cat > Escaso.app/Contents/Info.plist <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Escaso</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleIdentifier</key><string>com.kagemann.escaso</string>
 <key>CFBundleName</key><string>Escaso</string>
 <key>CFBundlePackageType</key><string>APPL</string>

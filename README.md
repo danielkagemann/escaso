@@ -95,9 +95,11 @@ From the project directory:
 open Escaso.app
 ```
 
-`build.sh` creates `Escaso.app/Contents/Info.plist`, compiles `Sources/*.swift` for macOS 14, and signs the app with the first “Apple Development” certificate in the keychain (ad hoc if there is none; macOS then asks for location access again after each build).
+`build.sh` creates `Escaso.app/Contents/Info.plist`, adds the icon from `AppIcon.icns`, compiles `Sources/*.swift` for macOS 14, and signs the app with the first “Apple Development” certificate in the keychain (ad hoc if there is none; macOS then asks for location access again after each build).
 
 The app is an agent-style UI element (no Dock or menu bar item), so after launching it, its overlay should appear in the top-right corner of the primary screen.
+
+`AppIcon.icns` holds the dot-matrix cat, and a simpler version of it at 64 px for small sizes on Retina screens. It has no pictures of 32 px or less on purpose, because recent macOS versions put a grey frame around those.
 
 ## Source files
 

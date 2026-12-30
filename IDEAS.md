@@ -46,7 +46,6 @@ Effort is a rough estimate; none of these have been tried yet.
 | **Several countdowns**        | Keep more than one and show the next one due                                                    | M      |
 | **Calendar week**             | "Mittwoch, 30. Dezember · KW 53" on the clock page                                              | S      |
 | **Next page shortcut**        | For example ⌃⌥→, next to the existing ⌃⌥E for hiding                                            | S      |
-| **App icon**                  | Escaso has none, so the countdown window shows a placeholder picture                            | S      |
 
 ## Better as a signal than as a page
 
