@@ -2,7 +2,7 @@
 
 Nothing here is built yet. A good Escaso page can be read in one glance, changes over time, and fits a title, a main line, and a small third line.
 
-There are eleven pages, reached with the arrows or the … menu. Each new page makes AUTO and the arrows take longer, so it should earn its place or be off by default.
+There are twelve pages, reached with the arrows or the … menu. Each new page makes AUTO and the arrows take longer, so it should earn its place or be off by default.
 
 **Effort:** S = mostly reuses existing code, M = new data source or calculation, L = new permission, settings, or buttons.
 
@@ -14,36 +14,34 @@ There are eleven pages, reached with the arrows or the … menu. Each new page m
 
 ## Everyday
 
-| Page | Example | Source | Effort |
-|---|---|---|---|
-| **Nächster Termin** | `Standup · in 12 Min` | macOS calendar, needs permission | L |
-| **Müllabfuhr** | `Morgen: Papier` | Calendar subscription from the town, could share the appointment page's code | S after Nächster Termin |
-| **Erinnerungen** | `Paket abholen · noch 3 heute` | macOS Reminders, needs permission | L |
-| **Nächster Feiertag** | `Neujahr · in 3 Tagen` | date.nager.at, works; must respect the federal state | M |
-| **Countdown** | `Urlaub · in 23 Tagen` | Own date, needs an input field | L |
-| **Zweite Zeitzone** | `New York · 12:39` | Mac only, needs a way to choose the city | M |
+| Page                  | Example                        | Source                                                                       | Effort                  |
+| --------------------- | ------------------------------ | ---------------------------------------------------------------------------- | ----------------------- |
+| **Nächster Termin**   | `Standup · in 12 Min`          | macOS calendar, needs permission                                             | L                       |
+| **Müllabfuhr**        | `Morgen: Papier`               | Calendar subscription from the town, could share the appointment page's code | S after Nächster Termin |
+| **Erinnerungen**      | `Paket abholen · noch 3 heute` | macOS Reminders, needs permission                                            | L                       |
+| **Nächster Feiertag** | `Neujahr · in 3 Tagen`         | date.nager.at, works; must respect the federal state                         | M                       |
+| **Zweite Zeitzone**   | `New York · 12:39`             | Mac only, needs a way to choose the city                                     | M                       |
 
 ## Fun
 
-| Page | Example | Source | Effort |
-|---|---|---|---|
-| **Artikel des Tages** | `Rainer Maria Rilke` | German Wikipedia, works; close to "An diesem Tag" | S |
-| **Bundesliga** | `Gladbach 2:1 · 94. Min` | openligadb.de, works; needs a chosen team | M |
+| Page                  | Example                  | Source                                            | Effort |
+| --------------------- | ------------------------ | ------------------------------------------------- | ------ |
+| **Artikel des Tages** | `Rainer Maria Rilke`     | German Wikipedia, works; close to "An diesem Tag" | S      |
+| **Bundesliga**        | `Gladbach 2:1 · 94. Min` | openligadb.de, works; needs a chosen team         | M      |
 
 ## Improvements to what exists
 
 Effort is a rough estimate; none of these have been tried yet.
 
-| Improvement | What it does | Effort |
-|---|---|---|
-| **Start at login** (top pick) | A tick in the right-click menu, so Escaso opens by itself after a restart | S |
-| **Clickable pages** | A click opens the matching web page: Wikipedia article, flight on a live map, rocket launch | S–M |
-| **Swiping** | Two fingers left or right change the page, in addition to the arrows | M |
-| **Urgent pages come forward** | The last ten minutes before a rocket launch or visible ISS pass, or when rain is about to start | M |
-| **AUTO speed** | 5, 10, or 30 seconds, chosen in the menu | S |
-| **Claude limit forecast** | "reicht bis 21:40", estimated from the current pace | M |
-| **Claude tokens of the week** | Seven small bars, so today's number can be compared | M |
-| **Another event** | Click through to a different event on "An diesem Tag" | S |
+| Improvement                   | What it does                                                                                    | Effort |
+| ----------------------------- | ----------------------------------------------------------------------------------------------- | ------ |
+| **Start at login** (top pick) | A tick in the right-click menu, so Escaso opens by itself after a restart                       | S      |
+| **Clickable pages**           | A click opens the matching web page: Wikipedia article, flight on a live map, rocket launch     | S–M    |
+| **Urgent pages come forward** | The last ten minutes before a rocket launch or visible ISS pass, or when rain is about to start | M      |
+| **AUTO speed**                | 5, 8, or 30 seconds, chosen in the menu (now 8)                                                 | S      |
+| **Claude limit forecast**     | "reicht bis 21:40", estimated from the current pace                                             | M      |
+| **Claude tokens of the week** | Seven small bars, so today's number can be compared                                             | M      |
+| **Another event**             | Click through to a different event on "An diesem Tag"                                           | S      |
 
 ## Better as a signal than as a page
 

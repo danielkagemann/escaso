@@ -27,8 +27,8 @@ func selfCheck() {
 
     // Seitenauswahl: Ausgeblendete werden übersprungen, nach der letzten geht es vorn weiter
     precondition(Page.clock.next(hidden: []) == .limits && Page.clock.next(hidden: [.limits, .tokens]) == .flight)
-    precondition(Page.history.next(hidden: [.clock]) == .limits)
-    precondition(Page.clock.next(hidden: [.history], backwards: true) == .launch && Page.flight.next(hidden: [.tokens], backwards: true) == .limits)
+    precondition(Page.countdown.next(hidden: [.clock]) == .limits)
+    precondition(Page.clock.next(hidden: [.countdown, .history], backwards: true) == .launch && Page.flight.next(hidden: [.tokens], backwards: true) == .limits)
     precondition(Page.moon.next(hidden: Set(Page.allCases).subtracting([.moon])) == .moon)
 
     // Zeitangaben
@@ -176,6 +176,11 @@ func selfCheck() {
     precondition(exact.countdown(now: liftoff - 7260) == "\(clockText(liftoff)) · in 2 Std 1 Min")
     precondition(exact.countdown(now: liftoff - 4 * 86400).hasSuffix(" · in 4 Tagen"))
     precondition(vague.countdown(now: vague.date! - 60) == "heute")
+
+    // Eigener Countdown: Es zählt der Kalendertag, nicht die Uhrzeit
+    let holiday = Countdown(text: "Urlaub", date: july + 12 * 3600)
+    precondition(holiday.remaining(now: july - 60) == "morgen" && holiday.remaining(now: july + 86340) == "heute")
+    precondition(holiday.remaining(now: july - 23 * 86400) == "in 23 Tagen" && holiday.remaining(now: july + 86400) == "vorbei")
 
     // Katze: am Anfang und Ende ganz außerhalb, in der Mitte vollständig im Bild und in Bewegung
     for tick in [0, WalkingCat.end] {

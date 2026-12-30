@@ -30,8 +30,7 @@ struct Launch: Decodable {
         let left = date.timeIntervalSince(now)
         if exact, left < 3600 { return String(format: "in %d:%02d Min", Int(left) / 60, Int(left) % 60) }
         if exact, left < 86400 { return "\(clockText(date)) · in \(durationText(left))" }
-        let calendar = Calendar.current
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day!
+        let days = days(from: now, to: date)
         if days < 2 { return exact ? dayText(date, now: now) : days == 0 ? "heute" : "morgen" }
         return "\(date.formatted(Date.FormatStyle(locale: german).day().month(.defaultDigits))) · in \(days) Tagen"
     }

@@ -1,6 +1,6 @@
 # Escaso
 
-Escaso is a small macOS status overlay for the top-right corner of the screen. It displays the current clock, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, the next visible ISS pass, the next rocket launch, and a historical event of the day. Views can be selected manually or cycled automatically.
+Escaso is a small macOS status overlay for the top-right corner of the screen. It displays the current clock, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, the next visible ISS pass, the next rocket launch, a historical event of the day, and a personal countdown. Views can be selected manually or cycled automatically.
 
 The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`. It uses a borderless, non-activating panel that remains above normal windows and is available across Spaces, except next to fullscreen apps.
 
@@ -17,6 +17,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 - **ISS sichtbar** — the next pass of the ISS that is actually visible, with direction and maximum elevation.
 - **Raketenstart** — a countdown to the next rocket launch worldwide, with rocket, launch site, and mission.
 - **An diesem Tag** — one historical event of this date from the German Wikipedia. It stays the same all day.
+- **Countdown** — the days left until a date of your own, with your own text. Set both with **Text und Datum wählen …** on the page or **Countdown einstellen …** in the right-click menu. They stay on the Mac. AUTO skips the page while nothing is set or once the day has passed.
 
 | | |
 |---|---|
@@ -25,11 +26,11 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 | **Wetter**<br><img src="images/weather.png" width="340" alt="Wetter"> | **Luft und Pollen**<br><img src="images/air.png" width="340" alt="Luft und Pollen"> |
 | **Sonne**<br><img src="images/sun.png" width="340" alt="Sonne"> | **Mond**<br><img src="images/moon.png" width="340" alt="Mond"> |
 | **ISS sichtbar**<br><img src="images/iss.png" width="340" alt="ISS sichtbar"> | **Raketenstart**<br><img src="images/launch.png" width="340" alt="Raketenstart"> |
-| **An diesem Tag**<br><img src="images/history.png" width="340" alt="An diesem Tag"> | |
+| **An diesem Tag**<br><img src="images/history.png" width="340" alt="An diesem Tag"> | **Countdown**<br><img src="images/countdown.png" width="340" alt="Countdown"> |
 
-The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and sample numbers for Claude.
+The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and sample values for Claude and the countdown.
 
-Use the arrows at the top right to go through the views, pick one from the **…** menu next to them, or enable **AUTO** to advance one page every five seconds. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the **…** menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
+Use the arrows at the top right to go through the views, pick one from the **…** menu next to them, or enable **AUTO** to advance one page every eight seconds. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the **…** menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
 Every five minutes a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead.
 
@@ -113,6 +114,7 @@ The app is an agent-style UI element (no Dock or menu bar item), so after launch
 | `Sky.swift` | Moon calculation and visible ISS passes |
 | `Launch.swift` | Next rocket launch |
 | `History.swift` | Historical event of the day |
+| `Countdown.swift` | Personal countdown and the window to set it |
 | `Helpers.swift` | Web requests, location rounding, German time formats |
 | `Check.swift` | Self-check |
 

@@ -15,6 +15,7 @@ enum Page: String, CaseIterable {
     case iss = "ISS sichtbar"
     case launch = "Raketenstart"
     case history = "An diesem Tag"
+    case countdown = "Countdown"
 
     /// Die nächste oder vorige nicht ausgeblendete Seite; am Ende geht es auf der anderen Seite weiter.
     func next(hidden: Set<Page>, backwards: Bool = false) -> Page {
@@ -39,6 +40,20 @@ enum Page: String, CaseIterable {
     }
     @Published var auto = UserDefaults.standard.bool(forKey: "auto") {
         didSet { UserDefaults.standard.set(auto, forKey: "auto") }
+    }
+
+    @Published private(set) var countdown = UserDefaults.standard.data(forKey: "countdown").flatMap { try? JSONDecoder().decode(Countdown.self, from: $0) } {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(countdown), forKey: "countdown") }
+    }
+
+    /// Fragt nach Text und Tag und zeigt danach die Seite, auch wenn sie abgewählt war.
+    func editCountdown() {
+        guard let new = askForCountdown(countdown) else { return }
+        countdown = new
+        show(.countdown, true)
+        auto = false
+        catStart = nil
+        page = .countdown
     }
 
     /// Ob die Katze vorbeikommt; anfangs an.
@@ -107,6 +122,7 @@ enum Page: String, CaseIterable {
         case .tokens: tokens == nil
         case .launch: launches.map { $0.next(after: .now) == nil } ?? launchesFailed
         case .history: event == nil && eventFailed
+        case .countdown: countdown.map { days(from: .now, to: $0.date) < 0 } ?? true
         default: false
         }
     }
@@ -170,6 +186,7 @@ struct OverlayView: View {
                     .disabled(usage.shownPages == [page])
             }
             Divider()
+            Button("Countdown einstellen …") { usage.editCountdown() }
             Toggle("Katze", isOn: $usage.catEnabled)
             Button("Ausblenden (⌃⌥E)", action: onHide)
             Button("Beenden") { NSApp.terminate(nil) }
@@ -186,7 +203,7 @@ struct OverlayView: View {
         .task(id: "\(usage.auto) \(usage.visible)") {
             while usage.auto, usage.visible {
                 // Bricht ab, sobald sich auto oder die Sichtbarkeit ändert.
-                guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+                guard (try? await Task.sleep(for: .seconds(8))) != nil else { return }
                 advance()
             }
         }
@@ -214,10 +231,10 @@ struct OverlayView: View {
         }
     }
 
-    /// Limits und Tokens laden unabhängig von der gezeigten Seite, die Uhr braucht nichts.
+    /// Limits und Tokens laden unabhängig von der gezeigten Seite, Uhr und Countdown brauchen nichts.
     private func refresh(_ page: Page) {
         switch page {
-        case .clock, .limits, .tokens: break
+        case .clock, .limits, .tokens, .countdown: break
         case .launch: usage.refreshLaunches()
         case .history: usage.refreshEvent()
         case .flight, .weather, .air, .sun, .moon, .iss: location.refresh(page)
@@ -371,6 +388,7 @@ struct OverlayView: View {
         case .weather: [usage.page.rawValue, location.weather?.feel].compactMap { $0 }.joined(separator: " · ")
         case .launch: [usage.page.rawValue, usage.launches?.next(after: .now)?.rocket.configuration.name].compactMap { $0 }.joined(separator: " · ")
         case .history: [usage.page.rawValue, usage.event?.yearText].compactMap { $0 }.joined(separator: " · ")
+        case .countdown: [usage.page.rawValue, usage.countdown?.text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         case .air: [usage.page.rawValue, location.air?.uv].compactMap { $0 }.joined(separator: " · ")
         default: usage.page.rawValue
         }
@@ -394,6 +412,7 @@ struct OverlayView: View {
             if let launches = usage.launches { launches.next(after: now)?.countdown(now: now) ?? "Kein Termin bekannt" }
             else { usage.launchesFailed ? "Daten nicht erreichbar" : "–" }
         case .history: usage.event?.text ?? (usage.eventFailed ? "Daten nicht erreichbar" : "–")
+        case .countdown: usage.countdown?.remaining(now: now) ?? "Noch nichts eingestellt"
         }
     }
 
@@ -412,6 +431,9 @@ struct OverlayView: View {
                 Text("\(compass(next.from)) → \(compass(next.to)) · bis \(Int(next.elevation.rounded()))° hoch")
             }
         case .launch: if let next = usage.launches?.next(after: .now) { Text(next.details) }
+        case .countdown:
+            if let date = usage.countdown?.date { Text(date.formatted(style.weekday(.wide).day().month(.wide).year())) }
+            else { Button { usage.editCountdown() } label: { Text("Text und Datum wählen …").underline() }.buttonStyle(.plain) }
         case .history: if usage.event != nil { Link("Quelle: Wikipedia", destination: URL(string: "https://de.wikipedia.org/")!) }
         }
     }
@@ -437,6 +459,7 @@ struct OverlayView: View {
         case .moon: MoonSymbol(angle: moonPhase(.now).angle)
         case .iss: AstronautSymbol()
         case .launch: RocketSymbol()
+        case .countdown: Image(systemName: "calendar").foregroundStyle(.pink.gradient)
         }
     }
 

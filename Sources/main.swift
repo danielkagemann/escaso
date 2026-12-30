@@ -33,6 +33,7 @@ final class OverlayHostingView: NSHostingView<OverlayView> {
         moveToCorner()
         panel.orderFrontRegardless()
         registerShortcut()
+        NSApp.mainMenu = editMenu()
         NotificationCenter.default.addObserver(self, selector: #selector(moveToCorner),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(visibilityChanged),
