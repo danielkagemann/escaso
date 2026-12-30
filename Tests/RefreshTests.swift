@@ -16,7 +16,7 @@ import Testing
     init() {
         FakeServices.start()
         // Die Tests haben eigene Einstellungen, nicht die der App.
-        for key in ["page", "auto", "hidden", "cat", "countdown"] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["page", "auto", "hidden", "cat", "countdown", "autoSeconds"] { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     /// Tut so, als hätte macOS den Standort geliefert, und wartet auf die Antworten.
@@ -36,13 +36,21 @@ import Testing
         overlay.advance()
         #expect(usage.page == .flight)
         usage.page = .clock
-        usage.tokens = Tokens(input: 1, output: 1)
+        usage.tokenWeek = [Tokens(input: 1, output: 1)]
         overlay.advance()
         #expect(usage.page == .tokens)
         // Ohne eingestellten Countdown geht es nach der Geschichte vorn weiter.
         usage.page = .history
         overlay.advance()
         #expect(usage.page == .clock)
+    }
+
+    @Test("Das AUTO-Tempo wird gemerkt, unbekannte Werte gelten nicht") func autoSpeed() {
+        #expect(Usage().autoSeconds == 8)
+        Usage().autoSeconds = 30
+        #expect(Usage().autoSeconds == 30)
+        UserDefaults.standard.set(1, forKey: "autoSeconds")
+        #expect(Usage().autoSeconds == 8)
     }
 
     @Test("AUTO bleibt stehen, wenn alle Seiten leer sind") func autoStays() {

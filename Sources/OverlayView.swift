@@ -28,7 +28,10 @@ enum Page: String, CaseIterable {
 /// Zustand der Oberfläche und alle Daten, die keinen Standort brauchen.
 // Kein @State: das ist im aktuellen SDK ein Makro, dessen Plugin nur mit Xcode kommt.
 @MainActor final class Usage: ObservableObject {
-    @Published var tokens: Tokens?
+    /// Die letzten sieben Tage, heute zuletzt.
+    @Published var tokenWeek: [Tokens]?
+    var tokens: Tokens? { tokenWeek?.last }
+    let tokenLog = TokenLog()
     @Published var limits: Limits?
     /// Warum Limits oder Tokens fehlen; nil, solange sie noch laden.
     @Published var limitsProblem: LimitsProblem?
@@ -43,6 +46,11 @@ enum Page: String, CaseIterable {
     }
     @Published var auto = UserDefaults.standard.bool(forKey: "auto") {
         didSet { UserDefaults.standard.set(auto, forKey: "auto") }
+    }
+    /// Wie viele Sekunden AUTO auf einer Seite bleibt.
+    static let autoSpeeds = [5, 8, 30]
+    @Published var autoSeconds = autoSpeeds.first { $0 == UserDefaults.standard.integer(forKey: "autoSeconds") } ?? 8 {
+        didSet { UserDefaults.standard.set(autoSeconds, forKey: "autoSeconds") }
     }
 
     @Published private(set) var countdown = UserDefaults.standard.data(forKey: "countdown").flatMap { try? JSONDecoder().decode(Countdown.self, from: $0) } {
@@ -190,6 +198,9 @@ struct OverlayView: View {
                     .disabled(usage.shownPages == [page])
             }
             Divider()
+            Picker("AUTO-Tempo", selection: $usage.autoSeconds) {
+                ForEach(Usage.autoSpeeds, id: \.self) { Text("\($0) Sekunden") }
+            }
             Button("Countdown einstellen …") { usage.editCountdown() }
             Toggle("Katze", isOn: $usage.catEnabled)
             Button("Ausblenden (⌃⌥E)", action: onHide)
@@ -204,10 +215,10 @@ struct OverlayView: View {
                 try? await Task.sleep(for: .seconds(60))
             }
         }
-        .task(id: "\(usage.auto) \(usage.visible)") {
+        .task(id: "\(usage.auto) \(usage.autoSeconds) \(usage.visible)") {
             while usage.auto, usage.visible {
-                // Bricht ab, sobald sich auto oder die Sichtbarkeit ändert.
-                guard (try? await Task.sleep(for: .seconds(8))) != nil else { return }
+                // Bricht ab, sobald sich auto, das Tempo oder die Sichtbarkeit ändert.
+                guard (try? await Task.sleep(for: .seconds(usage.autoSeconds))) != nil else { return }
                 advance()
             }
         }
@@ -223,7 +234,7 @@ struct OverlayView: View {
         }
         .task(id: "\(usage.visible) \(usage.hidden.contains(.tokens))") {
             while usage.visible, !usage.hidden.contains(.tokens), !Task.isCancelled {
-                usage.tokens = await Task.detached(priority: .utility) { claudeTokensToday() }.value
+                usage.tokenWeek = await Task.detached(priority: .utility) { [log = usage.tokenLog] in await log.week() }.value
                 usage.tokensMissing = usage.tokens == nil
                 try? await Task.sleep(for: .seconds(60))
             }
@@ -467,7 +478,9 @@ struct OverlayView: View {
     @ViewBuilder private var symbol: some View {
         switch usage.page {
         case .clock, .limits, .flight, .history: EmptyView()
-        case .tokens: Image(systemName: "sparkles").foregroundStyle(.orange.gradient)
+        case .tokens:
+            if let week = usage.tokenWeek { WeekBars(values: week.map(\.total), today: .now) }
+            else { Image(systemName: "sparkles").foregroundStyle(.orange.gradient) }
         case .weather:
             if let now = location.weather?.current {
                 Image(systemName: Weather.symbol(code: now.weather_code, day: now.is_day == 1)).symbolRenderingMode(.multicolor)

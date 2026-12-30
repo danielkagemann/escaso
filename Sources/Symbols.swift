@@ -60,6 +60,34 @@ struct Curve: View {
     }
 }
 
+/// Ein Balken pro Tag mit dem Wochentag darunter, der letzte ist heute. Der höchste Tag füllt die Höhe.
+struct WeekBars: View {
+    let values: [Int]
+    let today: Date
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(values.indices, id: \.self) { index in
+                let isToday = index == values.count - 1
+                VStack(spacing: 2) {
+                    // Auch ein Tag ohne Tokens bleibt als Strich sichtbar.
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(isToday ? AnyShapeStyle(.orange.gradient) : AnyShapeStyle(.white.opacity(0.35)))
+                        .frame(width: 10, height: max(2, 48 * Double(values[index]) / Double(max(1, values.max()!))))
+                    Text(day(index)).font(.system(size: 9, weight: isToday ? .bold : .regular))
+                        .foregroundStyle(.white.opacity(isToday ? 1 : 0.75))
+                }
+            }
+        }
+        .frame(height: 64, alignment: .bottom)
+    }
+
+    private func day(_ index: Int) -> String {
+        let date = Calendar.current.date(byAdding: .day, value: index - values.count + 1, to: today)!
+        return date.formatted(Date.FormatStyle(locale: german).weekday(.narrow))
+    }
+}
+
 /// Der Mond mit genau dem beleuchteten Anteil. Die Systemsymbole zeigen die helle Seite auf dunklem Grund verkehrt herum.
 // shortcut: Ansicht der Nordhalbkugel, auf der Südhalbkugel wäre sie gespiegelt
 struct MoonSymbol: View {

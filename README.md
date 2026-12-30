@@ -8,7 +8,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 - **Uhrzeit** — the current local time in dot-matrix digits, with the date.
 - **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as progress bars; bars turn orange at 80% and red at 95%, and a gauge in the same colour appears at the top of every view; click it to open this one.
-- **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day.
+- **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day, with a small bar for each of the last seven days (input plus output, today in orange). The tallest bar is the busiest day.
 - **Nächster Flug** — the nearest airborne aircraft to the Mac, including flight number, distance, direction, altitude, ground speed, aircraft type, route, and airline when available.
 - **Wetter** — the current temperature and the next precipitation or dry period based on local weather data, plus the feels-like temperature, wind, today's low and high, and a line showing the temperature over the next 12 hours.
 - **Luft und Pollen** — the European air quality index and the two most relevant pollen types with level (gering, mittel, hoch) and count in grains per m³ (Europe only, in season). The UV index appears next to the title from 3 upwards.
@@ -30,7 +30,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and sample values for Claude and the countdown.
 
-Use the arrows at the top right to go through the views, pick one from the **…** menu next to them, or enable **AUTO** to advance one page every eight seconds. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the **…** menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
+Use the arrows at the top right to go through the views, pick one from the **…** menu next to them, or enable **AUTO** to advance automatically. It moves on every 8 seconds; **AUTO-Tempo** in the right-click menu changes that to 5 or 30, and the choice is remembered. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the **…** menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
 Every five minutes a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead, and pages change without a fade.
 
@@ -42,7 +42,7 @@ All refreshes, AUTO, and the cat pause while the overlay is not visible, for exa
 
 Escaso reads Claude Code data locally:
 
-- Token totals are aggregated from `~/.claude/projects/**/*.jsonl` files modified today. Entries are de-duplicated by Claude message ID, with input tokens including cache creation tokens. Token data refreshes approximately every minute.
+- Token totals are aggregated from `~/.claude/projects/**/*.jsonl` files modified in the last seven days. After the first pass, only files that have changed are read again. Entries are de-duplicated by Claude message ID, with input tokens including cache creation tokens. Token data refreshes approximately every minute.
 - Usage limits are obtained by running `~/.local/bin/claude -p /usage --safe-mode --no-session-persistence`. The result refreshes approximately every five minutes.
 - When reset times are included in the CLI output, Escaso shows the time left until the session resets and the weekly reset date/time below the limit values.
 
@@ -105,7 +105,7 @@ The app is an agent-style UI element (no Dock or menu bar item), so after launch
 |---|---|
 | `main.swift` | Entry point and window |
 | `OverlayView.swift` | Pages, their state, and the overlay itself |
-| `Symbols.swift` | Hand-drawn matrix clock, temperature curve, moon, astronaut, and rocket |
+| `Symbols.swift` | Hand-drawn matrix clock, temperature curve, week bars, moon, astronaut, and rocket |
 | `Cat.swift` | The walking dot-matrix cat |
 | `LocationInfo.swift` | Location access; decides when each service is queried and when data is outdated |
 | `Claude.swift` | Tokens from local logs, limits from the Claude CLI |
@@ -127,4 +127,4 @@ To add a page, add a case to `Page` in `OverlayView.swift`; the compiler then po
 
 This runs the unit tests in `Tests/` with Swift Testing, which comes with the Command Line Tools. Add `--filter` and part of a test function's name to run only some of them, for example `./test.sh --filter countdown`. `./test.sh --coverage` also lists how many lines of each source file the tests ran. `Package.swift` exists only for the tests; the app itself is built by `build.sh`, which does not run them.
 
-The tests need no internet connection, location, or Claude login; made-up replies stand in for the services. They cover page selection, which pages AUTO skips, how often services are asked, when old data is dropped, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The look of the overlay, its clicks, and live service requests are not covered.
+The tests need no internet connection, location, or Claude login; made-up replies stand in for the services. They cover page selection, the AUTO speed setting, which pages AUTO skips, how often services are asked, when old data is dropped, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The look of the overlay, its clicks, and live service requests are not covered.

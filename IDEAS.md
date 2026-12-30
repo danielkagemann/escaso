@@ -38,9 +38,7 @@ Effort is a rough estimate; none of these have been tried yet.
 | **Start at login** (top pick) | A tick in the right-click menu, so Escaso opens by itself after a restart                       | S      |
 | **Clickable pages**           | A click opens the matching web page: Wikipedia article, flight on a live map, rocket launch     | S–M    |
 | **Urgent pages come forward** | The last ten minutes before a rocket launch or visible ISS pass, or when rain is about to start | M      |
-| **AUTO speed**                | 5, 8, or 30 seconds, chosen in the menu (now 8)                                                 | S      |
 | **Claude limit forecast**     | "reicht bis 21:40", estimated from the current pace                                             | M      |
-| **Claude tokens of the week** | Seven small bars, so today's number can be compared                                             | M      |
 | **Another event**             | Click through to a different event on "An diesem Tag"                                           | S      |
 | **Rain to the quarter hour**  | "Regen in 20 Min" instead of a full hour; Open-Meteo has 15-minute values, works                | S–M    |
 | **Tomorrow's weather**        | In the evening the third line says "Morgen 3° bis 7°, Regen" instead of today's range           | S      |

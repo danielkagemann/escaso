@@ -6,6 +6,7 @@ import SwiftUI
 struct Tokens: Equatable {
     var input = 0
     var output = 0
+    var total: Int { input + output }
 }
 
 /// Die benötigten Felder einer Zeile im Claude-Code-Log.
@@ -24,38 +25,50 @@ struct LogLine: Decodable {
 }
 
 /// Claude Code schreibt dieselbe Antwort mehrfach ins Log, daher zählt pro Message-ID nur der letzte Eintrag.
-func collect(_ data: Data, since: String, into seen: inout [String: Tokens]) {
+func collect(_ data: Data, since: String, into seen: inout [String: (time: String, tokens: Tokens)]) {
     let marker = Data("\"usage\"".utf8)
     let decoder = JSONDecoder()
     for line in data.split(separator: UInt8(ascii: "\n")) where line.range(of: marker) != nil {
         // ISO-Zeitstempel in UTC lassen sich als Text vergleichen.
         guard let entry = try? decoder.decode(LogLine.self, from: line), entry.timestamp >= since else { continue }
         let usage = entry.message.usage
-        seen[entry.message.id] = Tokens(
+        seen[entry.message.id] = (entry.timestamp, Tokens(
             input: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0),
-            output: usage.output_tokens)
+            output: usage.output_tokens))
     }
 }
 
-/// Tokens seit Mitternacht (Ortszeit), nil wenn es keine Claude-Code-Logs gibt.
-// shortcut: liest die heute geänderten Logs jedes Mal ganz, bei sehr großen Logs ab Datei-Offset weiterlesen
-func claudeTokensToday() -> Tokens? {
-    let root = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/projects")
-    guard FileManager.default.fileExists(atPath: root.path),
-          let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey])
-    else { return nil }
+/// Zählt die Tokens der letzten sieben Tage und merkt sich Gelesenes: Eine Woche Logs hat schnell mehrere hundert MB.
+// shortcut: liest geänderte Logs jedes Mal ganz, bei sehr großen Logs ab Datei-Offset weiterlesen
+actor TokenLog {
+    private var seen: [String: (time: String, tokens: Tokens)] = [:]
+    private var lastScan = Date.distantPast
 
-    let midnight = Calendar.current.startOfDay(for: .now)
-    let since = midnight.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-    var seen: [String: Tokens] = [:]
-    for case let file as URL in files where file.pathExtension == "jsonl" {
-        guard let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-              modified >= midnight else { continue }
-        autoreleasepool {
-            if let data = try? Data(contentsOf: file) { collect(data, since: since, into: &seen) }
+    /// Tokens pro Kalendertag (Ortszeit), heute zuletzt; nil, wenn es keine Claude-Code-Logs gibt.
+    func week(in root: URL = .homeDirectory.appending(path: ".claude/projects"), now: Date = .now) -> [Tokens]? {
+        guard FileManager.default.fileExists(atPath: root.path),
+              let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey])
+        else { return nil }
+
+        let calendar = Calendar.current
+        let midnights = (-6...0).map { calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: now))! }
+        let starts = midnights.map { $0.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+        let changedSince = max(midnights[0], lastScan)
+        lastScan = now
+        for case let file as URL in files where file.pathExtension == "jsonl" {
+            guard let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  modified >= changedSince else { continue }
+            autoreleasepool {
+                if let data = try? Data(contentsOf: file) { collect(data, since: starts[0], into: &seen) }
+            }
+        }
+        seen = seen.filter { $0.value.time >= starts[0] }
+        return seen.values.reduce(into: Array(repeating: Tokens(), count: 7)) { week, entry in
+            let day = starts.lastIndex { $0 <= entry.time }!
+            week[day].input += entry.tokens.input
+            week[day].output += entry.tokens.output
         }
     }
-    return seen.values.reduce(into: Tokens()) { $0.input += $1.input; $0.output += $1.output }
 }
 
 /// Verbrauchter Anteil der Abo-Limits in Prozent.
