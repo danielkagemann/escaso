@@ -7,7 +7,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 ## Views
 
 - **Uhrzeit** — the current local time in dot-matrix digits, with the date.
-- **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as progress bars; bars and icon turn orange at 80% and red at 95%.
+- **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as progress bars; bars turn orange at 80% and red at 95%, and a gauge in the same colour appears at the top of every view; click it to open this one.
 - **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day.
 - **Nächster Flug** — the nearest airborne aircraft to the Mac, including flight number, distance, direction, altitude, ground speed, aircraft type, route, and airline when available.
 - **Wetter** — the current temperature and the next precipitation or dry period based on local weather data, plus the feels-like temperature, wind, and today's low and high.
@@ -29,7 +29,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and sample numbers for Claude.
 
-Use the page icons to select a view, or enable **AUTO** to advance one page every five seconds. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages disappear from the icon row and from AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
+Use the arrows at the top right to go through the views, pick one from the **…** menu next to them, or enable **AUTO** to advance one page every five seconds. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the **…** menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
 Every five minutes a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead.
 

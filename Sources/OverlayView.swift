@@ -2,7 +2,7 @@
 
 import SwiftUI
 
-/// Die Seiten in der Reihenfolge ihrer Symbole. Der Text ist zugleich Titel und gespeicherte Auswahl.
+/// Die Seiten in der Reihenfolge, in der man sie durchblättert. Der Text ist zugleich Titel und gespeicherte Auswahl.
 enum Page: String, CaseIterable {
     case clock = "Uhrzeit"
     case limits = "Claude-Limit verbraucht"
@@ -18,26 +18,11 @@ enum Page: String, CaseIterable {
 
     var needsLocation: Bool { [.flight, .weather, .air, .sun, .moon, .iss].contains(self) }
 
-    var icon: String {
-        switch self {
-        case .clock: "clock"
-        case .limits: "gauge.medium"
-        case .tokens: "sparkles"
-        case .flight: "airplane"
-        case .weather: "cloud.sun"
-        case .air: "leaf"
-        case .sun: "sunset"
-        case .moon: "moon"
-        case .iss: "binoculars"
-        case .launch: "flame"
-        case .history: "scroll"
-        }
-    }
-
-    /// Die nächste nicht ausgeblendete Seite, nach der letzten geht es vorn weiter.
-    func next(hidden: Set<Page>) -> Page {
-        let index = Page.allCases.firstIndex(of: self)!
-        return (Page.allCases[(index + 1)...] + Page.allCases[...index]).first { !hidden.contains($0) } ?? self
+    /// Die nächste oder vorige nicht ausgeblendete Seite; am Ende geht es auf der anderen Seite weiter.
+    func next(hidden: Set<Page>, backwards: Bool = false) -> Page {
+        let pages = backwards ? Page.allCases.reversed() : Page.allCases
+        let index = pages.firstIndex(of: self)!
+        return (pages[(index + 1)...] + pages[...index]).first { !hidden.contains($0) } ?? self
     }
 }
 
@@ -120,7 +105,7 @@ enum Page: String, CaseIterable {
     /// Beginn des laufenden Katzenbesuchs.
     @Published var catStart: Date?
 
-    func nextPage() { page = page.next(hidden: hidden) }
+    func nextPage(backwards: Bool = false) { page = page.next(hidden: hidden, backwards: backwards) }
 
     func show(_ page: Page, _ shown: Bool) {
         // Eine Seite muss übrig bleiben.
@@ -130,7 +115,7 @@ enum Page: String, CaseIterable {
     }
 }
 
-/// Das ganze Overlay: oben die Symbolreihe, darunter die gewählte Seite.
+/// Das ganze Overlay: oben AUTO und die Pfeile, darunter die gewählte Seite.
 struct OverlayView: View {
     @ObservedObject var usage: Usage
     @ObservedObject var location: LocationInfo
@@ -139,7 +124,7 @@ struct OverlayView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            navigation.padding(.horizontal, 12).padding(.vertical, 6)
+            navigation.padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 6)
             Rectangle().fill(.white.opacity(0.2)).frame(height: 1)
             Group {
                 if let start = usage.catStart {
@@ -212,46 +197,62 @@ struct OverlayView: View {
         }
     }
 
-    // MARK: Symbolreihe
-
-    private func tab(_ page: Page) -> some View {
-        Button {
-            usage.auto = false
-            usage.page = page
-            usage.catStart = nil
-        } label: {
-            Image(systemName: page.icon).font(.system(size: 11))
-                .foregroundStyle(warning(for: page) ?? .white)
-                .opacity(usage.page == page || warning(for: page) != nil ? 1 : 0.5)
-                .frame(maxWidth: .infinity, minHeight: 22)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(page.rawValue)
-        .accessibilityLabel(page.rawValue)
-        .accessibilityAddTraits(usage.page == page ? .isSelected : [])
-    }
-
-    /// Auch das Symbol färbt sich, damit die Warnung auf jeder Seite auffällt. Der höhere der beiden Werte zählt.
-    private func warning(for page: Page) -> Color? {
-        guard page == .limits, let limits = usage.limits else { return nil }
-        return Limits.warning(max(limits.session, limits.week))
-    }
+    // MARK: Kopfzeile
 
     private var navigation: some View {
         HStack(spacing: 0) {
             Button { usage.auto = true } label: {
                 Text("AUTO").font(.system(size: 9, weight: .bold))
                     .opacity(usage.auto ? 1 : 0.5)
-                    .frame(width: 34, height: 22)
+                    .frame(width: 34, height: 22, alignment: .leading)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .help("Automatisch wechseln")
             .accessibilityLabel("Automatisch wechseln")
             .accessibilityAddTraits(usage.auto ? .isSelected : [])
-            ForEach(usage.shownPages, id: \.self, content: tab)
+            Spacer()
+            // Erscheint erst ab 80 %, damit die Warnung auf jeder Seite auffällt. Der höhere der beiden Werte zählt.
+            if !usage.hidden.contains(.limits), let limits = usage.limits, let color = Limits.warning(max(limits.session, limits.week)) {
+                headerButton("gauge.medium", Page.limits.rawValue) { usage.page = .limits }.foregroundStyle(color)
+            }
+            headerButton("chevron.left", "Vorherige Seite") { usage.nextPage(backwards: true) }
+            headerButton("chevron.right", "Nächste Seite") { usage.nextPage() }
+            Menu {
+                ForEach(usage.shownPages, id: \.self) { page in
+                    // Toggle statt Button, weil er die aktuelle Seite mit einem Haken zeigt.
+                    Toggle(page.rawValue, isOn: Binding { usage.page == page } set: { _ in browse { usage.page = page } })
+                }
+            } label: {
+                headerSymbol("ellipsis")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Seite wählen")
+            .accessibilityLabel("Seite wählen")
         }
+    }
+
+    /// Wer selbst blättert, beendet AUTO und schickt die Katze weg.
+    private func browse(_ action: () -> Void) {
+        usage.auto = false
+        usage.catStart = nil
+        action()
+    }
+
+    private func headerSymbol(_ name: String) -> some View {
+        Image(systemName: name).font(.system(size: 11, weight: .semibold))
+            .frame(width: 28, height: 22)
+            .contentShape(.rect)
+    }
+
+    private func headerButton(_ symbol: String, _ name: String, action: @escaping () -> Void) -> some View {
+        Button { browse(action) } label: { headerSymbol(symbol) }
+        .buttonStyle(.plain)
+        .help(name)
+        .accessibilityLabel(name)
     }
 
     // MARK: Seiteninhalt
