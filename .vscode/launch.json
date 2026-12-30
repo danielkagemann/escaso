@@ -1,0 +1,24 @@
+{
+  "configurations": [
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:escaso}",
+      "name": "Debug Escaso",
+      "target": "Escaso",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug Escaso"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:escaso}",
+      "name": "Release Escaso",
+      "target": "Escaso",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release Escaso"
+    }
+  ]
+}

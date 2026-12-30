@@ -125,6 +125,6 @@ To add a page, add a case to `Page` in `OverlayView.swift`; the compiler then po
 ./test.sh
 ```
 
-This runs the unit tests in `Tests/` with Swift Testing, which comes with the Command Line Tools. Add `--filter` and part of a test function's name to run only some of them, for example `./test.sh --filter countdown`. `Package.swift` exists only for the tests; the app itself is built by `build.sh`, which does not run them.
+This runs the unit tests in `Tests/` with Swift Testing, which comes with the Command Line Tools. Add `--filter` and part of a test function's name to run only some of them, for example `./test.sh --filter countdown`. `./test.sh --coverage` also lists how many lines of each source file the tests ran. `Package.swift` exists only for the tests; the app itself is built by `build.sh`, which does not run them.
 
-The tests need no internet connection, location, or Claude login. They cover page selection, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The overlay itself, its clicks, and live service requests are not covered.
+The tests need no internet connection, location, or Claude login; made-up replies stand in for the services. They cover page selection, which pages AUTO skips, how often services are asked, when old data is dropped, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The look of the overlay, its clicks, and live service requests are not covered.

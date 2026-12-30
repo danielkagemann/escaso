@@ -27,7 +27,7 @@ import SwiftUI
 
     private var manager: CLLocationManager?
     private var lastLoad: [Page: Date] = [:]
-    private var waiting: Set<Page> = []
+    var waiting: Set<Page> = []
 
     /// Text für Seiten, die keine Daten haben.
     func missing(_ page: Page) -> String {
@@ -48,7 +48,7 @@ import SwiftUI
     }
 
     func refresh(_ page: Page) {
-        for (source, limit) in maxAge where age(source) > limit { clear(source) }
+        discardOld()
         // Die Sonnenzeiten stecken in der Wetterabfrage.
         waiting.insert(page == .sun ? .weather : page)
         if manager == nil {
@@ -60,6 +60,13 @@ import SwiftUI
         requestLocationIfDue()
     }
 
+    // Die Zeit ist hier und bei isDue() ein Parameter, damit die Tests nicht warten müssen.
+    func discardOld(now: Date = .now) {
+        for (source, limit) in maxAge where age(source, now) > limit { clear(source) }
+    }
+
+    func isDue(_ source: Page, now: Date = .now) -> Bool { age(source, now) > interval[source]! }
+
     private func requestLocationIfDue() {
         guard let manager else { return }
         switch manager.authorizationStatus {
@@ -69,13 +76,13 @@ import SwiftUI
         case .denied, .restricted:
             problem = "Standort nicht erlaubt"
         default:
-            waiting = waiting.filter { age($0) > interval[$0]! }
+            waiting = waiting.filter { isDue($0) }
             if !waiting.isEmpty { manager.requestLocation() }
         }
     }
 
-    private func age(_ source: Page) -> TimeInterval {
-        Date.now.timeIntervalSince(lastLoad[source] ?? .distantPast)
+    private func age(_ source: Page, _ now: Date) -> TimeInterval {
+        now.timeIntervalSince(lastLoad[source] ?? .distantPast)
     }
 
     // MARK: Antworten von macOS

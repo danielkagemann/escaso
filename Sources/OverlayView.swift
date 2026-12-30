@@ -99,9 +99,9 @@ enum Page: String, CaseIterable {
 
     /// Alle 15 Minuten, weil sich Starts oft kurzfristig verschieben. Der Dienst erlaubt 15 Abfragen pro Stunde,
     /// deshalb wartet auch ein neuer Versuch nach einem Fehler fünf Minuten.
-    func refreshLaunches() {
-        guard launchesDue <= .now else { return }
-        launchesDue = .now + 895
+    func refreshLaunches(now: Date = .now) {
+        guard launchesDue <= now else { return }
+        launchesDue = now + 895
         // Eigene Aufgabe wie beim Ereignis.
         Task {
             do {
@@ -110,7 +110,7 @@ enum Page: String, CaseIterable {
             } catch {
                 launches = nil
                 launchesFailed = true
-                launchesDue = .now + 295
+                launchesDue = now + 295
             }
         }
     }
@@ -130,9 +130,9 @@ enum Page: String, CaseIterable {
     private var lastRetry: [Page: Date] = [:]
 
     /// Übersprungene Seiten fragen höchstens einmal pro Minute nach, auch wenn AUTO nur wenige Seiten zeigt.
-    func mayRetry(_ page: Page) -> Bool {
-        guard Date.now.timeIntervalSince(lastRetry[page] ?? .distantPast) > 55 else { return false }
-        lastRetry[page] = .now
+    func mayRetry(_ page: Page, now: Date = .now) -> Bool {
+        guard now.timeIntervalSince(lastRetry[page] ?? .distantPast) > 55 else { return false }
+        lastRetry[page] = now
         return true
     }
 
@@ -242,7 +242,7 @@ struct OverlayView: View {
     }
 
     /// AUTO: weiter zur nächsten Seite, die etwas zu zeigen hat. Übersprungene laden im Hintergrund neu und kommen so von selbst zurück.
-    private func advance() {
+    func advance() {
         var page = usage.page
         for _ in usage.shownPages {
             page = page.next(hidden: usage.hidden)
