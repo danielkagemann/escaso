@@ -138,7 +138,7 @@ struct OverlayView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            navigation.padding(.horizontal, 8).padding(.vertical, 3)
+            navigation.padding(.horizontal, 12).padding(.vertical, 6)
             Rectangle().fill(.white.opacity(0.2)).frame(height: 1)
             Group {
                 if let start = usage.catStart {
@@ -148,9 +148,9 @@ struct OverlayView: View {
                     content
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
+            .padding(.horizontal, 18).padding(.vertical, 12)
         }
-        .frame(width: 280)
+        .frame(width: 340)
         .foregroundStyle(.white)
         .background(.black.opacity(0.85), in: .rect(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.25)))

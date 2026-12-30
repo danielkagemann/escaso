@@ -20,14 +20,14 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 | | |
 |---|---|
-| **Uhrzeit**<br><img src="images/clock.png" width="280" alt="Uhrzeit"> | **Claude-Limit verbraucht**<br><img src="images/limits.png" width="280" alt="Claude-Limit verbraucht"> |
-| **Claude-Tokens heute**<br><img src="images/tokens.png" width="280" alt="Claude-Tokens heute"> | **Nächster Flug**<br><img src="images/flight.png" width="280" alt="Nächster Flug"> |
-| **Wetter**<br><img src="images/weather.png" width="280" alt="Wetter"> | **Luft und Pollen**<br><img src="images/air.png" width="280" alt="Luft und Pollen"> |
-| **Sonne**<br><img src="images/sun.png" width="280" alt="Sonne"> | **Mond**<br><img src="images/moon.png" width="280" alt="Mond"> |
-| **ISS sichtbar**<br><img src="images/iss.png" width="280" alt="ISS sichtbar"> | **Raketenstart**<br><img src="images/launch.png" width="280" alt="Raketenstart"> |
-| **An diesem Tag**<br><img src="images/history.png" width="280" alt="An diesem Tag"> | |
+| **Uhrzeit**<br><img src="images/clock.png" width="340" alt="Uhrzeit"> | **Claude-Limit verbraucht**<br><img src="images/limits.png" width="340" alt="Claude-Limit verbraucht"> |
+| **Claude-Tokens heute**<br><img src="images/tokens.png" width="340" alt="Claude-Tokens heute"> | **Nächster Flug**<br><img src="images/flight.png" width="340" alt="Nächster Flug"> |
+| **Wetter**<br><img src="images/weather.png" width="340" alt="Wetter"> | **Luft und Pollen**<br><img src="images/air.png" width="340" alt="Luft und Pollen"> |
+| **Sonne**<br><img src="images/sun.png" width="340" alt="Sonne"> | **Mond**<br><img src="images/moon.png" width="340" alt="Mond"> |
+| **ISS sichtbar**<br><img src="images/iss.png" width="340" alt="ISS sichtbar"> | **Raketenstart**<br><img src="images/launch.png" width="340" alt="Raketenstart"> |
+| **An diesem Tag**<br><img src="images/history.png" width="340" alt="An diesem Tag"> | |
 
-The screenshots use Frankfurt Airport as the location and sample numbers for Claude.
+The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and sample numbers for Claude.
 
 Use the page icons to select a view, or enable **AUTO** to advance one page every five seconds. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages disappear from the icon row and from AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
