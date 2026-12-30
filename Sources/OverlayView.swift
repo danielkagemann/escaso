@@ -30,6 +30,9 @@ enum Page: String, CaseIterable {
 @MainActor final class Usage: ObservableObject {
     @Published var tokens: Tokens?
     @Published var limits: Limits?
+    /// Warum Limits oder Tokens fehlen; nil, solange sie noch laden.
+    @Published var limitsProblem: LimitsProblem?
+    @Published var tokensMissing = false
     @Published private(set) var event: HistoryEvent?
     @Published private(set) var eventFailed = false
     /// Der Tag, für den das Ereignis geladen ist oder gerade lädt.
@@ -155,6 +158,7 @@ struct OverlayView: View {
     @ObservedObject var location: LocationInfo
     var onResize: (CGSize) -> Void = { _ in }
     var onHide: () -> Void = {}
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -172,7 +176,7 @@ struct OverlayView: View {
             }
             // Für alle Seiten gleich, damit das Fenster nicht springt. Die Uhr und drei Zeilen Geschichte passen gerade hinein.
             .frame(height: 76)
-            .animation(.easeInOut(duration: 0.3), value: usage.page)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: usage.page)
             .padding(.horizontal, 18).padding(.vertical, 12)
         }
         .frame(width: 340)
@@ -220,12 +224,16 @@ struct OverlayView: View {
         .task(id: "\(usage.visible) \(usage.hidden.contains(.tokens))") {
             while usage.visible, !usage.hidden.contains(.tokens), !Task.isCancelled {
                 usage.tokens = await Task.detached(priority: .utility) { claudeTokensToday() }.value
+                usage.tokensMissing = usage.tokens == nil
                 try? await Task.sleep(for: .seconds(60))
             }
         }
         .task(id: "\(usage.visible) \(usage.hidden.contains(.limits))") {
             while usage.visible, !usage.hidden.contains(.limits), !Task.isCancelled {
-                usage.limits = await Task.detached(priority: .utility) { claudeLimits() }.value
+                switch await Task.detached(priority: .utility, operation: { claudeLimits() }).value {
+                case .success(let limits): (usage.limits, usage.limitsProblem) = (limits, nil)
+                case .failure(let problem): (usage.limits, usage.limitsProblem) = (nil, problem)
+                }
                 try? await Task.sleep(for: .seconds(300))
             }
         }
@@ -398,8 +406,8 @@ struct OverlayView: View {
     private func value(now: Date) -> String {
         switch usage.page {
         case .clock: now.formatted(style.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
-        case .limits: "–" // Mit Daten zeigt die Seite Balken.
-        case .tokens: usage.tokens.map { "↑ \(short($0.input))  ↓ \(short($0.output))" } ?? "–"
+        case .limits: usage.limitsProblem?.rawValue ?? "–" // Mit Daten zeigt die Seite Balken.
+        case .tokens: usage.tokens.map { "↑ \(short($0.input))  ↓ \(short($0.output))" } ?? (usage.tokensMissing ? "Keine Claude-Logs" : "–")
         case .flight: location.flight?.text ?? location.missing(.flight)
         case .weather: location.weather?.summary(now: now) ?? location.missing(.weather)
         case .air: location.air?.quality ?? location.missing(.air)
@@ -418,9 +426,22 @@ struct OverlayView: View {
 
     /// Die kleine dritte Zeile.
     @ViewBuilder private var details: some View {
+        if location.needsPermission(usage.page) {
+            Link(destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!) {
+                Text("Standort in den Einstellungen erlauben …").underline()
+            }
+        } else {
+            pageDetails
+        }
+    }
+
+    @ViewBuilder private var pageDetails: some View {
         switch usage.page {
         case .clock, .tokens: EmptyView()
-        case .limits: if let resets = usage.limits?.resets, !resets.isEmpty { Text(resets) }
+        case .limits:
+            if let limits = usage.limits, !limits.resets(now: .now).isEmpty {
+                TimelineView(.everyMinute) { Text(limits.resets(now: $0.date)) }
+            }
         case .flight: if let details = location.flight?.details, !details.isEmpty { Text(details) }
         case .weather: if let weather = location.weather { openMeteoLink(weather.range.map { "\($0) · " } ?? "Daten: ") }
         case .air: if let air = location.air { openMeteoLink("\(air.pollen) · ") }

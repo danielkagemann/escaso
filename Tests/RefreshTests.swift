@@ -187,6 +187,28 @@ import Testing
         await load([.weather], into: location)
         #expect(!location.isEmpty(.weather))
     }
+
+    @Test("Ist der Standort verboten, führt die Seite zu den Einstellungen, bis er erlaubt wird") func denied() async {
+        let location = LocationInfo(), manager = FakeManager()
+        location.manager = manager
+        location.refresh(.weather)
+        for page in [Page.weather, .sun, .flight, .air, .iss, .moon] { #expect(location.needsPermission(page)) }
+        #expect(!location.needsPermission(.clock))
+        #expect(location.missing(.weather) == "Standort nicht erlaubt")
+        manager.status = .authorizedAlways
+        location.locationManagerDidChangeAuthorization(manager)
+        #expect(manager.asked == 1)
+        await load([.weather], into: location)
+        #expect(!location.needsPermission(.weather))
+    }
+}
+
+/// Fragt nicht nach dem echten Standort.
+private final class FakeManager: CLLocationManager {
+    var status = CLAuthorizationStatus.denied
+    var asked = 0
+    override var authorizationStatus: CLAuthorizationStatus { status }
+    override func requestLocation() { asked += 1 }
 }
 
 private extension LocationInfo {

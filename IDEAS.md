@@ -6,7 +6,7 @@ There are twelve pages, reached with the arrows or the … menu. Each new page m
 
 **Effort:** S = mostly reuses existing code, M = new data source or calculation, L = new permission, settings, or buttons.
 
-**Source:** "works" means the service answered a test request without a key on 29 December 2026. Terms of use and long-term reliability still need checking before building.
+**Source:** "works" means the service answered a test request without a key on 29 or 30 December 2026. Terms of use and long-term reliability still need checking before building.
 
 ## Top page pick
 
@@ -42,6 +42,13 @@ Effort is a rough estimate; none of these have been tried yet.
 | **Claude limit forecast**     | "reicht bis 21:40", estimated from the current pace                                             | M      |
 | **Claude tokens of the week** | Seven small bars, so today's number can be compared                                             | M      |
 | **Another event**             | Click through to a different event on "An diesem Tag"                                           | S      |
+| **Rain to the quarter hour**  | "Regen in 20 Min" instead of a full hour; Open-Meteo has 15-minute values, works                | S–M    |
+| **Tomorrow's weather**        | In the evening the third line says "Morgen 3° bis 7°, Regen" instead of today's range           | S      |
+| **Yearly countdown**          | A tick for birthdays, so the countdown starts again each year instead of saying "vorbei"        | S      |
+| **Several countdowns**        | Keep more than one and show the next one due                                                    | M      |
+| **Calendar week**             | "Mittwoch, 30. Dezember · KW 53" on the clock page                                              | S      |
+| **Next page shortcut**        | For example ⌃⌥→, next to the existing ⌃⌥E for hiding                                            | S      |
+| **App icon**                  | Escaso has none, so the countdown window shows a placeholder picture                            | S      |
 
 ## Better as a signal than as a page
 

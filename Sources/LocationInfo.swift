@@ -25,9 +25,16 @@ import SwiftUI
     /// Ab diesem Alter in Sekunden gelten Daten nicht mehr als aktuell und werden verworfen.
     private let maxAge: [Page: TimeInterval] = [.flight: 150, .weather: 3600, .air: 3600, .iss: 86400]
 
-    private var manager: CLLocationManager?
+    var manager: CLLocationManager?
     private var lastLoad: [Page: Date] = [:]
     var waiting: Set<Page> = []
+
+    private static let denied = "Standort nicht erlaubt"
+
+    /// Ob der Seite Daten fehlen, weil der Standort in den Systemeinstellungen verboten ist.
+    func needsPermission(_ page: Page) -> Bool {
+        problem == Self.denied && (page == .moon ? here == nil : isEmpty(page))
+    }
 
     /// Text für Seiten, die keine Daten haben.
     func missing(_ page: Page) -> String {
@@ -74,7 +81,7 @@ import SwiftUI
             problem = "Standort erlauben?"
             manager.requestWhenInUseAuthorization()
         case .denied, .restricted:
-            problem = "Standort nicht erlaubt"
+            problem = Self.denied
         default:
             waiting = waiting.filter { isDue($0) }
             if !waiting.isEmpty { manager.requestLocation() }

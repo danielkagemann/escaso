@@ -32,7 +32,7 @@ The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and s
 
 Use the arrows at the top right to go through the views, pick one from the **…** menu next to them, or enable **AUTO** to advance one page every eight seconds. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the **…** menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
-Every five minutes a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead.
+Every five minutes a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead, and pages change without a fade.
 
 Press **⌃⌥E** (Control-Option-E) in any app to hide Escaso, for example while sharing your screen, and again to bring it back. **Ausblenden** in the right-click menu hides it too. Opening `Escaso.app` again also brings it back, and after a restart it is always visible.
 
@@ -44,15 +44,15 @@ Escaso reads Claude Code data locally:
 
 - Token totals are aggregated from `~/.claude/projects/**/*.jsonl` files modified today. Entries are de-duplicated by Claude message ID, with input tokens including cache creation tokens. Token data refreshes approximately every minute.
 - Usage limits are obtained by running `~/.local/bin/claude -p /usage --safe-mode --no-session-persistence`. The result refreshes approximately every five minutes.
-- When reset times are included in the CLI output, Escaso shows the session reset time and weekly reset date/time below the limit values.
+- When reset times are included in the CLI output, Escaso shows the time left until the session resets and the weekly reset date/time below the limit values.
 
-The Claude CLI executable must be installed at `~/.local/bin/claude`. If Claude usage data or the executable is unavailable, the corresponding overlay value is shown as `–`. Escaso does not read Claude credentials directly.
+The Claude CLI executable must be installed at `~/.local/bin/claude`. If the limits are unavailable, the page says why: the executable is missing (**Claude nicht gefunden**), it fails or takes longer than 30 seconds (**Claude antwortet nicht**), no subscription is signed in (**Nicht mit Abo angemeldet**), or its output has changed (**Antwort nicht lesbar**). Without local logs, the token page says **Keine Claude-Logs**. Escaso does not read Claude credentials directly.
 
 ## Nearby flight information
 
 The flight view requests location access only when that view is opened. Escaso finds the nearest aircraft from [adsb.lol](https://api.adsb.lol/) and, when a valid callsign is available, looks up route and airline details from [adsbdb](https://api.adsbdb.com/).
 
-For the aircraft-area request, the location is rounded to approximately 0.1 degrees (roughly 10 km) before it is sent. The detailed route lookup uses the aircraft callsign rather than the location. An internet connection is required; if location access is denied or data cannot be retrieved, the overlay reports a corresponding status.
+For the aircraft-area request, the location is rounded to approximately 0.1 degrees (roughly 10 km) before it is sent. The detailed route lookup uses the aircraft callsign rather than the location. An internet connection is required; if location access is denied or data cannot be retrieved, the overlay reports a corresponding status. When access is denied, a link on the page opens the location settings of macOS.
 
 Flight information is based on third-party ADS-B data and can be incomplete or delayed. Route data is checked for plausibility before it is shown; if the proposed route does not fit the aircraft position, only the callsign or available aircraft details are displayed.
 

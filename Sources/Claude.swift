@@ -64,8 +64,15 @@ struct Limits {
     let session: Double
     /// Die Woche über alle Modelle.
     let week: Double
-    /// Zeitpunkte der Zurücksetzung; leer, wenn die CLI keine nennt.
-    let resets: String
+    /// Zeitpunkte der Zurücksetzung; nil, wenn die CLI keine nennt.
+    let sessionReset: Date?
+    let weekReset: String?
+
+    /// Etwa "Neu in 1 Std 20 Min · Woche ab 1.1., 1:00".
+    func resets(now: Date) -> String {
+        [sessionReset.map { $0 > now ? "Neu in \(durationText($0.timeIntervalSince(now)))" : "Gleich neu" },
+         weekReset.map { "Woche ab \($0)" }].compactMap { $0 }.joined(separator: " · ")
+    }
 
     /// Orange ab 80 %, rot ab 95 %, sonst nil.
     static func warning(_ percent: Double) -> Color? {
@@ -73,36 +80,52 @@ struct Limits {
     }
 
     /// Liest die Textausgabe von "claude -p /usage"; nil, wenn die beiden Prozentwerte fehlen.
-    init?(_ text: String) {
+    init?(_ text: String, now: Date = .now) {
         guard let session = text.firstMatch(of: #/Current session: ([\d.]+)%/#).flatMap({ Double($0.1) }),
               let week = text.firstMatch(of: #/Current week \(all models\): ([\d.]+)%/#).flatMap({ Double($0.1) })
         else { return nil }
         self.session = session
         self.week = week
-        resets = [("Neu um", Self.reset(in: text, after: "Current session")),
-                  ("Woche ab", Self.reset(in: text, after: "Current week (all models)"))]
-            .compactMap { label, time in time.map { "\(label) \($0)" } }.joined(separator: " · ")
+        sessionReset = Self.reset(in: text, after: "Current session").flatMap { reset in
+            let next = Calendar.current.nextDate(after: now, matching: DateComponents(hour: reset.hour, minute: reset.minute), matchingPolicy: .nextTime)
+            // Das Fenster dauert fünf Stunden. Liegt die Uhrzeit weiter weg, ist sie gerade erst vorbei.
+            return next.map { $0.timeIntervalSince(now) > 6 * 3600 ? now : $0 }
+        }
+        weekReset = Self.reset(in: text, after: "Current week (all models)").map {
+            "\($0.day)\($0.hour):\(String(format: "%02d", $0.minute))"
+        }
     }
 
-    /// Macht aus "resets Jan 1, 2027 at 1am" ein "1.1., 1:00"; beim 5-Stunden-Fenster reicht die Uhrzeit.
-    private static func reset(in text: String, after label: String) -> String? {
+    /// Macht aus "resets Jan 1, 2027 at 1am" den Tag "1.1., " und die Uhrzeit; ohne Datum bleibt der Tag leer.
+    private static func reset(in text: String, after label: String) -> (day: String, hour: Int, minute: Int)? {
         guard let line = text.split(separator: "\n").first(where: { $0.hasPrefix(label) }),
               let match = line.firstMatch(of: #/resets (?:([A-Z][a-z]{2}) (\d+)(?:, \d+)? at )?(\d+)(?::(\d+))?([ap])m/#),
               let hour = Int(match.3) else { return nil }
         // 12am ist 0 Uhr, 12pm ist 12 Uhr.
-        let time = "\(hour % 12 + (match.5 == "p" ? 12 : 0)):\(match.4 ?? "00")"
+        let (hour24, minute) = (hour % 12 + (match.5 == "p" ? 12 : 0), match.4.flatMap { Int($0) } ?? 0)
         let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-        guard label != "Current session", let name = match.1, let day = match.2,
-              let month = months.firstIndex(of: String(name)) else { return time }
-        return "\(day).\(month + 1)., \(time)"
+        guard let name = match.1, let day = match.2, let month = months.firstIndex(of: String(name)) else { return ("", hour24, minute) }
+        return ("\(day).\(month + 1)., ", hour24, minute)
     }
+}
+
+/// Warum es keine Limits gibt, als Text für die Seite.
+enum LimitsProblem: String, Error {
+    case notInstalled = "Claude nicht gefunden"
+    case noAnswer = "Claude antwortet nicht"
+    /// Abgemeldet oder mit API-Schlüssel; die Ausgabe ist in beiden Fällen dieselbe.
+    case noPlan = "Nicht mit Abo angemeldet"
+    case unreadable = "Antwort nicht lesbar"
 }
 
 /// Abo-Limits über die Claude-CLI: kostet keine Tokens, und die App braucht keinen Zugriff auf die Anmeldedaten.
 // shortcut: nur der Standardpfad des Installers, bei Homebrew- oder npm-Installation anpassen
-func claudeLimits() -> Limits? {
-    run(FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin/claude"),
-        ["-p", "/usage", "--safe-mode", "--no-session-persistence"]).flatMap { Limits($0) }
+func claudeLimits(_ program: URL = .homeDirectory.appending(path: ".local/bin/claude")) -> Result<Limits, LimitsProblem> {
+    guard FileManager.default.fileExists(atPath: program.path) else { return .failure(.notInstalled) }
+    guard let text = run(program, ["-p", "/usage", "--safe-mode", "--no-session-persistence"]) else { return .failure(.noAnswer) }
+    if let limits = Limits(text) { return .success(limits) }
+    // Ohne Abo nennt die CLI statt der Limits nur die Kosten der Sitzung.
+    return .failure(text.contains("Estimated cost:") ? .noPlan : .unreadable)
 }
 
 /// Ausgabe eines Programms; nil, wenn es fehlt, scheitert oder länger als 30 Sekunden braucht.

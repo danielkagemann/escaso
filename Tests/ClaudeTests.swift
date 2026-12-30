@@ -21,11 +21,35 @@ import Testing
     let limits = Limits("Current session: 2% used · 8m of 5h\nCurrent week (all models): 100% used · day 4 of 7")
     #expect(limits?.session == 2)
     #expect(limits?.week == 100)
-    #expect(limits?.resets == "")
+    #expect(limits?.resets(now: .now) == "")
     #expect(Limits("Not logged in") == nil)
     #expect(Limits.warning(79) == nil)
     #expect(Limits.warning(80) == .orange)
     #expect(Limits.warning(95) == .red)
-    let resets = Limits("Current session: 5% used · 51m of 5h · resets Dec 29 at 2:20am (Europe/Berlin)\nCurrent week (all models): 9% used · day 4 of 7 · resets Jan 1, 2027 at 12pm (Europe/Berlin)")?.resets
-    #expect(resets == "Neu um 2:20 · Woche ab 1.1., 12:00")
+    let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 0, minute: 58))!
+    let resets = Limits("Current session: 5% used · 51m of 5h · resets Dec 29 at 2:20am (Europe/Berlin)\nCurrent week (all models): 9% used · day 4 of 7 · resets Jan 1, 2027 at 12pm (Europe/Berlin)", now: now)
+    #expect(resets?.resets(now: now) == "Neu in 1 Std 22 Min · Woche ab 1.1., 12:00")
+    #expect(resets?.resets(now: now + 2 * 3600) == "Gleich neu · Woche ab 1.1., 12:00")
+    // Die Uhrzeit ist beim Lesen schon vorbei: nicht erst morgen wieder.
+    let late = Limits("Current session: 5% used · resets 12:57am\nCurrent week (all models): 9% used", now: now)
+    #expect(late?.resets(now: now) == "Gleich neu")
+    // Über Mitternacht hinweg
+    let evening = Limits("Current session: 5% used · resets 1am\nCurrent week (all models): 9% used", now: now - 2 * 3600)
+    #expect(evening?.resets(now: now - 2 * 3600) == "Neu in 2 Std 2 Min")
+}
+
+@Test("Fehlende Limits nennen den Grund") func limitsProblems() throws {
+    func problem(_ program: URL) -> LimitsProblem? {
+        if case .failure(let problem) = claudeLimits(program) { problem } else { nil }
+    }
+    let script = FileManager.default.temporaryDirectory.appending(path: "escaso-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: script) }
+    #expect(problem(script) == .notInstalled)
+    #expect(problem(URL(filePath: "/usr/bin/false")) == .noAnswer)
+    for (answer, expected) in [("Estimated cost:        $0.0000", LimitsProblem.noPlan), ("Something new", .unreadable),
+                               ("Current session: 3% used\nCurrent week (all models): 14% used", nil)] {
+        try "#!/bin/sh\ncat <<'END'\n\(answer)\nEND\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        #expect(problem(script) == expected)
+    }
 }
