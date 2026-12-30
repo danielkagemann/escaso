@@ -33,7 +33,9 @@ Use the page icons to select a view, or enable **AUTO** to advance one page ever
 
 Every five minutes a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead.
 
-All refreshes, AUTO, and the cat pause while the overlay is not visible, for example when the display is off or an app runs in fullscreen, and resume as soon as it is visible again. If a service cannot be reached, the view says so instead of showing old data.
+Press **⌃⌥E** (Control-Option-E) in any app to hide Escaso, for example while sharing your screen, and again to bring it back. **Ausblenden** in the right-click menu hides it too. Opening `Escaso.app` again also brings it back, and after a restart it is always visible.
+
+All refreshes, AUTO, and the cat pause while the overlay is not visible, for example when it is hidden, the display is off, or an app runs in fullscreen, and resume as soon as it is visible again. If a service cannot be reached, the view says so instead of showing old data.
 
 ## Claude integration
 

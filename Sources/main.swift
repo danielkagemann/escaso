@@ -1,6 +1,7 @@
 // Einstieg und Fenster.
 
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 
 /// Der erste Klick soll sofort wirken, obwohl das Overlay nie das aktive Fenster ist.
@@ -24,16 +25,42 @@ final class OverlayHostingView: NSHostingView<OverlayView> {
         panel.backgroundColor = .clear
         let view = OverlayHostingView(rootView: OverlayView(
             usage: Usage(), location: LocationInfo(),
-            onResize: { [weak self] in self?.size = $0; self?.moveToCorner() }))
+            onResize: { [weak self] in self?.size = $0; self?.moveToCorner() },
+            onHide: { [weak self] in self?.toggle() }))
         // Die Größe setzt moveToCorner(), sonst würde das Fenster nach oben statt nach unten wachsen.
         view.sizingOptions = []
         panel.contentView = view
         moveToCorner()
         panel.orderFrontRegardless()
+        registerShortcut()
         NotificationCenter.default.addObserver(self, selector: #selector(moveToCorner),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(visibilityChanged),
                                                name: NSWindow.didChangeOcclusionStateNotification, object: panel)
+    }
+
+    /// Blendet das Overlay aus oder wieder ein. Ausgeblendet gilt es als nicht sichtbar und pausiert.
+    private func toggle() {
+        if panel.isVisible { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
+    }
+
+    /// Erneutes Öffnen der App holt das Overlay auch ohne Kurzbefehl zurück.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        panel.orderFrontRegardless()
+        return false
+    }
+
+    /// Control-Option-E, egal welche App vorn ist. Die alte Carbon-Schnittstelle, weil nur sie ohne Freigabe der Bedienungshilfen auskommt.
+    private func registerShortcut() {
+        var pressed = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, delegate in
+            MainActor.assumeIsolated { Unmanaged<AppDelegate>.fromOpaque(delegate!).takeUnretainedValue().toggle() }
+            return noErr
+        }, 1, &pressed, Unmanaged.passUnretained(self).toOpaque(), nil)
+        var shortcut: EventHotKeyRef?
+        let status = RegisterEventHotKey(UInt32(kVK_ANSI_E), UInt32(controlKey | optionKey), EventHotKeyID(signature: 0, id: 1),
+                                         GetApplicationEventTarget(), 0, &shortcut)
+        if status != noErr { NSLog("Kurzbefehl nicht verfügbar: %d", status) }
     }
 
     @objc private func visibilityChanged() {

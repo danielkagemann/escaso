@@ -38,7 +38,6 @@ Effort is a rough estimate; none of these have been tried yet.
 |---|---|---|
 | **Start at login** (top pick) | A tick in the right-click menu, so Escaso opens by itself after a restart | S |
 | **Clickable pages** | A click opens the matching web page: Wikipedia article, flight on a live map, rocket launch | S–M |
-| **Hide shortcut** | A key combination hides and shows Escaso, for example while sharing the screen; hidden also means paused | M |
 | **Swiping** | Two fingers left or right, or the arrow keys, change the page | M |
 | **Smarter AUTO** | Skips pages with nothing to show, such as "3 Tage nicht sichtbar" or "Daten nicht erreichbar" | S |
 | **Urgent pages come forward** | The last ten minutes before a rocket launch or visible ISS pass, or when rain is about to start | M |

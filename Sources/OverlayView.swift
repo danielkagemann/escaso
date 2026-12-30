@@ -135,6 +135,7 @@ struct OverlayView: View {
     @ObservedObject var usage: Usage
     @ObservedObject var location: LocationInfo
     var onResize: (CGSize) -> Void = { _ in }
+    var onHide: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -162,6 +163,7 @@ struct OverlayView: View {
             }
             Divider()
             Toggle("Katze", isOn: $usage.catEnabled)
+            Button("Ausblenden (⌃⌥E)", action: onHide)
             Button("Beenden") { NSApp.terminate(nil) }
         }
         .fixedSize()
