@@ -23,4 +23,3 @@ swiftc -O -target "$(uname -m)-apple-macos14.0" Sources/*.swift -o Escaso.app/Co
 identity=$(security find-identity -v -p codesigning | awk '/Apple Development/ { print $2; exit }')
 [ -n "$identity" ] || echo "Kein Apple-Development-Zertifikat gefunden, signiere ad hoc."
 codesign --force --sign "${identity:--}" Escaso.app
-Escaso.app/Contents/MacOS/Escaso --check

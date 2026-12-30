@@ -75,12 +75,8 @@ final class OverlayHostingView: NSHostingView<OverlayView> {
     }
 }
 
-if CommandLine.arguments.contains("--check") {
-    selfCheck()
-} else {
-    MainActor.assumeIsolated {
-        let delegate = AppDelegate()
-        NSApplication.shared.delegate = delegate
-        NSApplication.shared.run()
-    }
+MainActor.assumeIsolated {
+    let delegate = AppDelegate()
+    NSApplication.shared.delegate = delegate
+    NSApplication.shared.run()
 }

@@ -95,7 +95,7 @@ From the project directory:
 open Escaso.app
 ```
 
-`build.sh` creates `Escaso.app/Contents/Info.plist`, compiles `Sources/*.swift` for macOS 14, signs the app with the first “Apple Development” certificate in the keychain (ad hoc if there is none; macOS then asks for location access again after each build), and runs the built-in `--check` self-check.
+`build.sh` creates `Escaso.app/Contents/Info.plist`, compiles `Sources/*.swift` for macOS 14, and signs the app with the first “Apple Development” certificate in the keychain (ad hoc if there is none; macOS then asks for location access again after each build).
 
 The app is an agent-style UI element (no Dock or menu bar item), so after launching it, its overlay should appear in the top-right corner of the primary screen.
 
@@ -116,16 +116,15 @@ The app is an agent-style UI element (no Dock or menu bar item), so after launch
 | `History.swift` | Historical event of the day |
 | `Countdown.swift` | Personal countdown and the window to set it |
 | `Helpers.swift` | Web requests, location rounding, German time formats |
-| `Check.swift` | Self-check |
 
 To add a page, add a case to `Page` in `OverlayView.swift`; the compiler then points to the display code that needs it. If the page can have nothing to show, also add it to `isEmpty`, so that AUTO skips it. If it depends on the location, `isEmpty`, `interval`, `maxAge`, `load`, and `clear` in `LocationInfo.swift` need its source.
 
-## Self-check
-
-The executable includes a lightweight validation mode:
+## Tests
 
 ```sh
-Escaso.app/Contents/MacOS/Escaso --check
+./test.sh
 ```
 
-It checks page selection, token-log parsing and deduplication, duration formatting, Claude usage-limit and reset-time parsing, weather summaries, the temperature curve, and sun-event selection, flight-area URL generation, nearest-aircraft selection, route plausibility, compass arrows, altitude and speed formatting, air quality, UV, and pollen texts, moon phases and moonrise times, ISS visibility, location rounding for every service, launch selection and countdown, historical event selection, the cat's animation frames, and decoding of sample service replies. It then prints the live limit and token information available on the machine.
+This runs the unit tests in `Tests/` with Swift Testing, which comes with the Command Line Tools. Add `--filter` and part of a test function's name to run only some of them, for example `./test.sh --filter countdown`. `Package.swift` exists only for the tests; the app itself is built by `build.sh`, which does not run them.
+
+The tests need no internet connection, location, or Claude login. They cover page selection, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The overlay itself, its clicks, and live service requests are not covered.
