@@ -1,8 +1,8 @@
 # Ideas
 
-Nothing here is built yet. A good Escaso page can be read in one glance, changes over time, and fits a title, a main line, and a small third line.
+Nothing here is built yet. A good Escaso page can be read in one glance, changes over time, and fits a picture or number, a title, a main line, and a small third line.
 
-There are twelve pages, reached with the arrows or the … menu. Each new page makes AUTO and the arrows take longer, so it should earn its place or be off by default.
+There are twelve pages, reached with the arrows or by clicking the picture. Each new page makes AUTO and the arrows take longer, so it should earn its place or be off by default.
 
 **Effort:** S = mostly reuses existing code, M = new data source or calculation, L = new permission, settings, or buttons.
 
@@ -50,7 +50,7 @@ Effort is a rough estimate; none of these have been tried yet.
 
 These are empty most of the time, so an extra colour or line on an existing page suits them better.
 
-- **Severe weather warning**: show a coloured symbol at the top, like the Claude limit gauge. Source: DWD warnings through brightsky.dev, works.
+- **Severe weather warning**: show a coloured badge, like the one for the Claude limit. Source: DWD warnings through brightsky.dev, works.
 - **Clouds during the ISS pass**: add "klar" or "bewölkt" to the ISS page. Open-Meteo already supplies the weather page.
 
 ## Not usable for now

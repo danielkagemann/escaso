@@ -66,7 +66,7 @@ func moonPhase(_ date: Date) -> (text: String, angle: Double) {
     case ..<270: "Abnehmender Mond"
     default: "Abnehmende Sichel"
     }
-    return ("\(name) · \(Int(((1 - cos(phase * .pi / 180)) * 50).rounded()))%", phase)
+    return ("\(name) · \(Int(((1 - cos(phase * .pi / 180)) * 50).rounded())) %", phase)
 }
 
 /// Nächster Mondaufgang, auf wenige Minuten genau. Nil, wenn der Mond in den nächsten 26 Stunden nicht aufgeht.

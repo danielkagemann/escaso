@@ -6,13 +6,13 @@ struct Countdown: Codable {
     let text: String
     let date: Date
 
-    /// Die Hauptzeile. Gezählt werden Tage, keine Stunden.
-    func remaining(now: Date) -> String {
-        switch days(from: now, to: date) {
-        case ..<0: "vorbei"
-        case 0: "heute"
-        case 1: "morgen"
-        case let days: "in \(days) Tagen"
+    /// Der eigene Text. Solange noch Tage übrig sind, stehen sie links im Bild. Gezählt werden Tage, keine Stunden.
+    func headline(now: Date) -> String {
+        let name = text.isEmpty ? "Countdown" : text
+        return switch days(from: now, to: date) {
+        case ..<0: "\(name) · vorbei"
+        case 0: "\(name) · heute"
+        default: name
         }
     }
 }

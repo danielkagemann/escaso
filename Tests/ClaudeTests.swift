@@ -46,25 +46,36 @@ import Testing
     #expect(await log.week(in: root, now: day(1))?.map(\.output) == [0, 0, 2, 0, 4, 25, 0])
 }
 
+@Test("Stärkster Tag der Woche") func busiest() {
+    let thursday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 12))!
+    func text(_ week: [Int]) -> String? { busiestDay(week.map { Tokens(output: $0) }, today: thursday) }
+    #expect(text([0, 1_500_000, 0, 0, 0, 0, 93_000]) == "Stärkster Tag: Samstag, 1,5M")
+    #expect(text([0, 0, 0, 0, 0, 0, 93_000]) == "Stärkster Tag: heute, 93K")
+    #expect(text([0, 0, 0, 0, 0, 0, 0]) == nil)
+    #expect(text([]) == nil)
+}
+
 @Test("Limits: Prozente, Warnfarben und Zeitpunkte aus dem Text der CLI") func limits() {
     let limits = Limits("Current session: 2% used · 8m of 5h\nCurrent week (all models): 100% used · day 4 of 7")
     #expect(limits?.session == 2)
     #expect(limits?.week == 100)
-    #expect(limits?.resets(now: .now) == "")
+    #expect(limits?.sessionText(now: .now) == nil)
+    #expect(limits?.weekReset == nil)
     #expect(Limits("Not logged in") == nil)
     #expect(Limits.warning(79) == nil)
     #expect(Limits.warning(80) == .orange)
     #expect(Limits.warning(95) == .red)
     let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 0, minute: 58))!
     let resets = Limits("Current session: 5% used · 51m of 5h · resets Dec 29 at 2:20am (Europe/Berlin)\nCurrent week (all models): 9% used · day 4 of 7 · resets Jan 1, 2027 at 12pm (Europe/Berlin)", now: now)
-    #expect(resets?.resets(now: now) == "Neu in 1 Std 22 Min · Woche ab 1.1., 12:00")
-    #expect(resets?.resets(now: now + 2 * 3600) == "Gleich neu · Woche ab 1.1., 12:00")
+    #expect(resets?.sessionText(now: now) == "neu in 1 Std 22 Min")
+    #expect(resets?.weekReset == "neu am 1.1., 12:00")
+    #expect(resets?.sessionText(now: now + 2 * 3600) == "gleich neu")
     // Die Uhrzeit ist beim Lesen schon vorbei: nicht erst morgen wieder.
     let late = Limits("Current session: 5% used · resets 12:57am\nCurrent week (all models): 9% used", now: now)
-    #expect(late?.resets(now: now) == "Gleich neu")
+    #expect(late?.sessionText(now: now) == "gleich neu")
     // Über Mitternacht hinweg
     let evening = Limits("Current session: 5% used · resets 1am\nCurrent week (all models): 9% used", now: now - 2 * 3600)
-    #expect(evening?.resets(now: now - 2 * 3600) == "Neu in 2 Std 2 Min")
+    #expect(evening?.sessionText(now: now - 2 * 3600) == "neu in 2 Std 2 Min")
 }
 
 @Test("Fehlende Limits nennen den Grund") func limitsProblems() throws {

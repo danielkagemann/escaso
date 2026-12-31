@@ -1,22 +1,22 @@
 # Escaso
 
-Escaso is a small macOS status overlay for the top-right corner of the screen. It displays the current clock, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, the next visible ISS pass, the next rocket launch, a historical event of the day, and a personal countdown. Views can be selected manually or cycled automatically.
+Escaso is a small macOS status card (340 × 64 points) for the bottom-right corner of the screen, next to the Dock. It displays the current clock, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, the next visible ISS pass, the next rocket launch, a historical event of the day, and a personal countdown. Views can be selected manually or cycled automatically.
 
 The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`. It uses a borderless, non-activating panel that remains above normal windows and is available across Spaces, except next to fullscreen apps.
 
 ## Views
 
-- **Uhrzeit** — the current local time in dot-matrix digits, with the date and the calendar week (ISO 8601, as used in Germany).
-- **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as progress bars; bars turn orange at 80% and red at 95%, and a gauge in the same colour appears at the top of every view; click it to open this one.
-- **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day, with a small bar for each of the last seven days (input plus output, today in orange). The tallest bar is the busiest day.
-- **Nächster Flug** — the nearest airborne aircraft to the Mac, including flight number, distance, direction, altitude, ground speed, aircraft type, route, and airline when available.
-- **Wetter** — the current temperature and the next precipitation or dry period based on local weather data, plus the feels-like temperature, wind, today's low and high, and a line showing the temperature over the next 12 hours.
-- **Luft und Pollen** — the European air quality index and the two most relevant pollen types with level (gering, mittel, hoch) and count in grains per m³ (Europe only, in season). The UV index appears next to the title from 3 upwards.
-- **Sonne** — the time until the next sunrise or sunset event.
+- **Uhrzeit** — the current local time in dot-matrix digits, with the day in the picture panel, the month, and the calendar week (ISO 8601, as used in Germany).
+- **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as two rings, with the time left in the session and the start of the next week. They turn orange at 80% and red at 95%, and a badge in the same colour then appears on every other view; click it to open this one.
+- **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day, with a small bar for each of the last seven days (input plus output, today in orange). The tallest bar is the busiest day, which is also named below.
+- **Nächster Flug** — the nearest airborne aircraft to the Mac, with flight number, distance, route, direction, altitude, ground speed, aircraft type, and airline when available. A small radar shows its direction, with north at the top; the outer ring stands for 90 km, and close aircraft are drawn further out so that they stay visible.
+- **Wetter** — the current temperature and the next precipitation or dry period based on local weather data, plus the feels-like temperature, wind in km/h, and today's low and high.
+- **Luft und Pollen** — the European air quality index and the two most relevant pollen types with level (gering, mittel, hoch) and count in grains per m³ (Europe only, in season). A scale shows which of the six air quality levels applies. The UV index appears next to the title from 3 upwards.
+- **Sonne** — the next sunrise or sunset, the time until then, and where the sun is on its way across the day.
 - **Mond** — the moon phase, illuminated fraction, and next moonrise.
 - **ISS sichtbar** — the next pass of the ISS that is actually visible, with direction and maximum elevation.
 - **Raketenstart** — a countdown to the next rocket launch worldwide, with rocket, launch site, and mission.
-- **An diesem Tag** — one historical event of this date from the German Wikipedia. It stays the same all day.
+- **An diesem Tag** — one historical event of this date from the German Wikipedia. It stays the same all day. Point at a shortened text to read all of it.
 - **Countdown** — the days left until a date of your own, with your own text. Set both with **Text und Datum wählen …** on the page or **Countdown einstellen …** in the right-click menu. They stay on the Mac. AUTO skips the page while nothing is set or once the day has passed.
 
 | | |
@@ -30,9 +30,9 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and sample values for Claude and the countdown.
 
-Use the arrows at the top right to go through the views, pick one from the **…** menu next to them, or enable **AUTO** to advance automatically. It moves on every 8 seconds; **AUTO-Tempo** in the right-click menu changes that to 5 or 30, and the choice is remembered. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the **…** menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
+The panel on the left shows a picture or the most important number of the view. Click it to jump to any other view, use the arrows on the right to go through them, or click **AUTO** between the arrows to advance automatically. The marks along the right edge show the position; the current one is green while AUTO runs and white otherwise. AUTO moves on every 8 seconds; **AUTO-Tempo** in the right-click menu changes that to 5 or 30, and the choice is remembered. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the page menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
-Every five minutes a dot-matrix cat walks through the overlay from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead, and pages change without a fade.
+Every five minutes a dot-matrix cat walks through the whole card from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead, and pages change without a fade.
 
 Press **⌃⌥E** (Control-Option-E) in any app to hide Escaso, for example while sharing your screen, and again to bring it back. **Ausblenden** in the right-click menu hides it too. Opening `Escaso.app` again also brings it back, and after a restart it is always visible.
 
@@ -44,7 +44,7 @@ Escaso reads Claude Code data locally:
 
 - Token totals are aggregated from `~/.claude/projects/**/*.jsonl` files modified in the last seven days. After the first pass, only files that have changed are read again. Entries are de-duplicated by Claude message ID, with input tokens including cache creation tokens. Token data refreshes approximately every minute.
 - Usage limits are obtained by running `~/.local/bin/claude -p /usage --safe-mode --no-session-persistence`. The result refreshes approximately every five minutes.
-- When reset times are included in the CLI output, Escaso shows the time left until the session resets and the weekly reset date/time below the limit values.
+- When reset times are included in the CLI output, Escaso shows the time left until the session resets and the weekly reset date/time next to the limit values.
 
 The Claude CLI executable must be installed at `~/.local/bin/claude`. If the limits are unavailable, the page says why: the executable is missing (**Claude nicht gefunden**), it fails or takes longer than 30 seconds (**Claude antwortet nicht**), no subscription is signed in (**Nicht mit Abo angemeldet**), or its output has changed (**Antwort nicht lesbar**). Without local logs, the token page says **Keine Claude-Logs**. Escaso does not read Claude credentials directly.
 
@@ -76,7 +76,7 @@ Launch dates come from [The Space Devs](https://thespacedevs.com/) and refresh e
 
 ## On this day
 
-The event list comes from the [German Wikipedia](https://de.wikipedia.org/) (text licensed under CC BY-SA) and is loaded once a day, when the view is first opened. Only the date is sent. Escaso picks one event short enough for three lines; the next year brings a different one.
+The event list comes from the [German Wikipedia](https://de.wikipedia.org/) (text licensed under CC BY-SA) and is loaded once a day, when the view is first opened. Only the date is sent. Escaso picks one event short enough for three lines, or the shortest one if there is none; the next year brings a different one.
 
 ## Requirements
 
@@ -97,7 +97,7 @@ open Escaso.app
 
 `build.sh` creates `Escaso.app/Contents/Info.plist`, adds the icon from `AppIcon.icns`, compiles `Sources/*.swift` for macOS 14, and signs the app with the first “Apple Development” certificate in the keychain (ad hoc if there is none; macOS then asks for location access again after each build).
 
-The app is an agent-style UI element (no Dock or menu bar item), so after launching it, its overlay should appear in the top-right corner of the primary screen. It stays above other windows, but macOS notifications appear in front of it.
+The app is an agent-style UI element (no Dock or menu bar item), so after launching it, its overlay should appear in the bottom-right corner of the primary screen, next to the Dock. It is taller than a small Dock and then covers a little of the window behind it. A very wide Dock may be partly covered. It stays above other windows, but macOS notifications appear in front of it.
 
 `AppIcon.icns` holds the dot-matrix cat, and a simpler version of it at 64 px for small sizes on Retina screens. It has no pictures of 32 px or less on purpose, because recent macOS versions put a grey frame around those.
 
@@ -107,7 +107,7 @@ The app is an agent-style UI element (no Dock or menu bar item), so after launch
 |---|---|
 | `main.swift` | Entry point and window |
 | `OverlayView.swift` | Pages, their state, and the overlay itself |
-| `Symbols.swift` | Hand-drawn matrix clock, temperature curve, week bars, moon, astronaut, and rocket |
+| `Symbols.swift` | Hand-drawn matrix clock, rings, week bars, radar, air scale, day arc, moon, astronaut, and rocket |
 | `Cat.swift` | The walking dot-matrix cat |
 | `LocationInfo.swift` | Location access; decides when each service is queried and when data is outdated |
 | `Claude.swift` | Tokens from local logs, limits from the Claude CLI |

@@ -5,7 +5,7 @@ import Testing
 /// Erfundene Stundenwerte.
 private func weather(_ rain: [Double], snow: Double = 0, code: Int = 3) -> Weather {
     Weather(current: .init(temperature_2m: 3.6, apparent_temperature: -0.6, wind_speed_10m: 13.9, weather_code: code, is_day: 1),
-            hourly: .init(time: [0, 3600, 7200], temperature_2m: [3, nil, 5], precipitation: rain, snowfall: [snow, snow, snow]),
+            hourly: .init(time: [0, 3600, 7200], precipitation: rain, snowfall: [snow, snow, snow]),
             daily: .init(sunrise: [500, 90000], sunset: [50000, 140000], temperature_2m_min: [-2.6, 0], temperature_2m_max: [4.4, 0]))
 }
 
@@ -20,17 +20,25 @@ private func weather(_ rain: [Double], snow: Double = 0, code: Int = 3) -> Weath
     #expect(weather([0, 0, 0], code: 73).summary(now: now) == "4° · Schnee")
 }
 
+@Test("Stand der Sonne: morgens 0, abends 1, nachts nichts") func dayProgress() {
+    func progress(_ time: TimeInterval) -> Double? { weather([0, 0, 0]).dayProgress(now: Date(timeIntervalSince1970: time)) }
+    #expect(progress(499) == nil)
+    #expect(progress(500) == 0)
+    #expect(progress(25250) == 0.5)
+    #expect(progress(50000) == nil)
+    #expect(progress(115000) == 0.5)
+}
+
 @Test("Alle Symbole gibt es in macOS") func symbols() {
     let symbols = (0...99).flatMap { [Weather.symbol(code: $0, day: true), Weather.symbol(code: $0, day: false)] }
-        + ["sunrise.fill", "sunset.fill", "leaf.fill", "calendar", "gauge.medium", "chevron.left", "chevron.right", "ellipsis"]
+        + ["leaf.fill", "calendar", "gauge.medium", "chevron.up", "chevron.down",
+           "sparkles", "sun.horizon.fill", "book.closed.fill"]
     for name in Set(symbols) {
         #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "Symbol fehlt: \(name)")
     }
 }
 
-@Test("Temperaturkurve: Lücken fallen weg, kleine Schwankungen bleiben flach") func curve() {
-    #expect(weather([0, 0, 0]).curve?.heights == [0.25, 0.75])
-    #expect(weather([0, 0, 0]).curve?.end.hasSuffix("Uhr: 5°") == true)
+@Test("Tagesspanne, gefühlte Temperatur und Wind") func temperatures() {
     #expect(weather([0, 0, 0]).range == "Heute -3° bis 4°")
     #expect(weather([0, 0, 0]).feel == "gefühlt -1° · Wind 14 km/h")
 }
@@ -38,12 +46,11 @@ private func weather(_ rain: [Double], snow: Double = 0, code: Int = 3) -> Weath
 @Test("Echte Wetterantwort") func weatherReply() throws {
     let forecast = try decode(Weather.self, #"""
         {"current":{"time":1798491600,"interval":900,"temperature_2m":7.5,"apparent_temperature":4.0,"wind_speed_10m":13.9,"weather_code":3,"is_day":0},
-         "hourly":{"time":[1798491600,1798495200],"temperature_2m":[7.5,-2.5],"precipitation":[0.00,0.40],"snowfall":[0.00,null]},
+         "hourly":{"time":[1798491600,1798495200],"precipitation":[0.00,0.40],"snowfall":[0.00,null]},
          "daily":{"time":[1798412400],"sunrise":[1798442632],"sunset":[1798471825],"temperature_2m_max":[11.0],"temperature_2m_min":[4.7]}}
         """#)
     #expect(forecast.summary(now: Date(timeIntervalSince1970: 1798492000)) == "8° · Regen")
     #expect(forecast.range == "Heute 5° bis 11°")
-    #expect(forecast.curve?.heights == [1, 0])
 }
 
 @Test("Luft, UV und Pollen") func air() {

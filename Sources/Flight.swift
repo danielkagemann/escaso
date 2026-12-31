@@ -2,9 +2,11 @@
 
 import CoreLocation
 
-/// Die drei Textzeilen der Flugseite.
+/// Die drei Textzeilen der Flugseite und die Position für das Radar.
 struct Flight {
-    var title = "Nächster Flug"
+    var title = Page.flight.rawValue
+    /// Richtung vom Standort aus und Entfernung in Kilometern; nil, wenn kein Flugzeug in der Nähe ist.
+    var position: (bearing: Double, kilometers: Double)?
     let text: String
     static let nobody = "Keiner in der Nähe"
     var details = ""
@@ -15,16 +17,18 @@ func nearestFlight(to here: CLLocation) async throws -> Flight {
     guard let (aircraft, position) = nearestAircraft(reply.ac, to: here) else {
         return Flight(text: Flight.nobody)
     }
-    let distance = "\(Int((position.distance(from: here) / 1000).rounded())) km"
+    let kilometers = position.distance(from: here) / 1000
+    let distance = "\(Int(kilometers.rounded())) km"
+    let bearing = bearing(from: here, to: position)
     let route = await flightRoute(aircraft.name)
     // Die Airline steht hinten, weil nur sie so lang ist, dass sie abgeschnitten werden kann.
-    let details = [arrow(from: here, to: position) + " " + metersText(feet: aircraft.alt_baro?.feet ?? 0),
+    let details = [arrow(bearing) + " " + metersText(feet: aircraft.alt_baro?.feet ?? 0),
                    aircraft.gs.map(speedText), aircraft.t, route?.airline?.name].compactMap { $0 }.joined(separator: " · ")
 
     guard let route, isPlausible(from: route.origin.location, to: route.destination.location, plane: position) else {
-        return Flight(title: "Nächster Flug · \(distance)", text: aircraft.name, details: details)
+        return Flight(title: "\(Page.flight.rawValue) · \(distance)", position: (bearing, kilometers), text: aircraft.name, details: details)
     }
-    return Flight(title: "Flug \(route.callsign_iata ?? aircraft.name) · \(distance)",
+    return Flight(title: "Flug \(route.callsign_iata ?? aircraft.name) · \(distance)", position: (bearing, kilometers),
                   text: "\(route.origin.municipality) → \(route.destination.municipality)", details: details)
 }
 
@@ -107,12 +111,16 @@ func flightRoute(_ callsign: String) async -> Route? {
 
 // MARK: Texte
 
-/// Himmelsrichtung vom Standort zum Flugzeug als Pfeil, Norden ist oben.
-func arrow(from here: CLLocation, to plane: CLLocation) -> String {
+/// Richtung vom Standort zum Flugzeug im Bogenmaß, 0 ist Norden, positiv nach Osten.
+func bearing(from here: CLLocation, to plane: CLLocation) -> Double {
     let (lat1, lat2) = (here.coordinate.latitude * .pi / 180, plane.coordinate.latitude * .pi / 180)
     let dLon = (plane.coordinate.longitude - here.coordinate.longitude) * .pi / 180
-    let bearing = atan2(sin(dLon) * cos(lat2), cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon))
-    return ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][(Int((bearing / (.pi / 4)).rounded()) + 8) % 8]
+    return atan2(sin(dLon) * cos(lat2), cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon))
+}
+
+/// Die Richtung als Pfeil, Norden ist oben.
+func arrow(_ bearing: Double) -> String {
+    ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][(Int((bearing / (.pi / 4)).rounded()) + 8) % 8]
 }
 
 /// Auf 100 m gerundet, denn die Druckhöhe weicht ohnehin wetterabhängig ab.

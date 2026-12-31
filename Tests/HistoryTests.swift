@@ -3,7 +3,7 @@ import Testing
 @testable import Escaso
 
 @Test("Auswahl nach Jahr, zu lange Texte nur im Notfall") func pick() throws {
-    let long = String(repeating: "x", count: 111)
+    let long = String(repeating: "x", count: 96)
     let history = try decode(HistoryReply.self, #"{"events":[{"text":"A","year":1911,"pages":[]},{"text":"\#(long)","year":1950},{"text":"B","year":-44}]}"#)
     #expect(history.pick(year: 2026)?.yearText == "1911")
     #expect(history.pick(year: 2027)?.yearText == "44 v. Chr.")

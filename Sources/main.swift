@@ -9,11 +9,10 @@ final class OverlayHostingView: NSHostingView<OverlayView> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// Legt das Fenster an und hält es oben rechts auf dem Hauptbildschirm.
+/// Legt das Fenster an und hält es unten rechts auf dem Hauptbildschirm, neben dem Dock.
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
-    private var size = NSSize(width: 340, height: 135)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Über allen Fenstern und auf allen Spaces, außer bei Vollbild-Apps. Dort gilt es als nicht sichtbar und pausiert.
@@ -26,9 +25,8 @@ final class OverlayHostingView: NSHostingView<OverlayView> {
         panel.backgroundColor = .clear
         let view = OverlayHostingView(rootView: OverlayView(
             usage: Usage(), location: LocationInfo(),
-            onResize: { [weak self] in self?.size = $0; self?.moveToCorner() },
             onHide: { [weak self] in self?.toggle() }))
-        // Die Größe setzt moveToCorner(), sonst würde das Fenster nach oben statt nach unten wachsen.
+        // Die Größe gibt moveToCorner() vor.
         view.sizingOptions = []
         panel.contentView = view
         moveToCorner()
@@ -70,9 +68,11 @@ final class OverlayHostingView: NSHostingView<OverlayView> {
     }
 
     @objc private func moveToCorner() {
-        guard let area = NSScreen.screens.first?.visibleFrame else { return }
-        panel.setFrame(NSRect(x: area.maxX - size.width - 10, y: area.maxY - size.height - 10,
-                              width: size.width, height: size.height), display: true)
+        guard let screen = NSScreen.screens.first else { return }
+        // Ganz unten neben dem Dock, über das es etwas hinausragt. visibleFrame nur waagerecht, damit ein Dock am rechten Rand frei bleibt.
+        // shortcut: verdeckt das rechte Ende eines sehr breiten Docks, dann wieder visibleFrame.minY nehmen
+        let size = OverlayView.size
+        panel.setFrame(NSRect(x: screen.visibleFrame.maxX - size.width - 4, y: screen.frame.minY + 4, width: size.width, height: size.height), display: true)
     }
 }
 

@@ -1,4 +1,4 @@
-// Selbst gezeichnete Bilder: Matrixuhr, Temperaturkurve, Mond, Astronaut und Rakete.
+// Selbst gezeichnete Bilder: Matrixuhr, Ringe, Balken, Radar, Skala und Tagesbogen, Mond, Astronaut und Rakete.
 
 import SwiftUI
 
@@ -41,50 +41,120 @@ struct MatrixClock: View {
     }
 }
 
-/// Dünne Linie durch die Höhen von 0 (unten) bis 1 (oben), mit einem Punkt am Anfang für jetzt.
-struct Curve: View {
-    let heights: [Double]
+/// Verbrauch als Ringe: außen das Fenster von fünf Stunden, innen die Woche.
+struct LimitRings: View {
+    let session: Double
+    let week: Double
+    static let weekColor = Color(red: 0.56, green: 0.66, blue: 1)
 
     var body: some View {
-        Canvas { context, size in
-            // Rand, damit Punkt und Linie nicht abgeschnitten werden.
-            let area = CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3)
-            let points = heights.enumerated().map { index, height in
-                CGPoint(x: area.minX + area.width * Double(index) / Double(heights.count - 1), y: area.maxY - area.height * height)
-            }
-            var line = Path()
-            line.addLines(points)
-            context.stroke(line, with: .color(.mint), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-            context.fill(Path(ellipseIn: CGRect(x: points[0].x - 2.5, y: points[0].y - 2.5, width: 5, height: 5)), with: .color(.mint))
+        ZStack {
+            ring(session, .mint)
+            ring(week, Self.weekColor).padding(8)
+        }
+        .padding(3).frame(width: 48, height: 48)
+    }
+
+    private func ring(_ percent: Double, _ color: Color) -> some View {
+        ZStack {
+            Circle().stroke(.white.opacity(0.17), lineWidth: 6)
+            Circle().trim(from: 0, to: min(1, percent / 100)).stroke(Limits.warning(percent) ?? color, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .rotationEffect(.degrees(-90))
         }
     }
 }
 
-/// Ein Balken pro Tag mit dem Wochentag darunter, der letzte ist heute. Der höchste Tag füllt die Höhe.
+/// Ein Balken pro Tag mit dem Anfangsbuchstaben darunter, der letzte ist heute. Der höchste Tag füllt die Höhe.
 struct WeekBars: View {
     let values: [Int]
     let today: Date
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 4) {
+        HStack(alignment: .bottom, spacing: 2) {
             ForEach(values.indices, id: \.self) { index in
                 let isToday = index == values.count - 1
-                VStack(spacing: 2) {
+                VStack(spacing: 1) {
                     // Auch ein Tag ohne Tokens bleibt als Strich sichtbar.
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(isToday ? AnyShapeStyle(.orange.gradient) : AnyShapeStyle(.white.opacity(0.35)))
-                        .frame(width: 10, height: max(2, 48 * Double(values[index]) / Double(max(1, values.max()!))))
-                    Text(day(index)).font(.system(size: 9, weight: isToday ? .bold : .regular))
-                        .foregroundStyle(.white.opacity(isToday ? 1 : 0.75))
+                    RoundedRectangle(cornerRadius: 1.2)
+                        .fill(isToday ? AnyShapeStyle(.orange.gradient) : AnyShapeStyle(.white.opacity(0.45)))
+                        .frame(width: 6, height: max(1, 38 * Double(values[index]) / Double(max(1, values.max()!))))
+                    Text(day(index)).font(.system(size: 7.5, weight: isToday ? .bold : .medium))
+                        .foregroundStyle(.white.opacity(isToday ? 1 : 0.75)).fixedSize().frame(width: 6, height: 9)
                 }
             }
         }
-        .frame(height: 64, alignment: .bottom)
+        .frame(height: 48, alignment: .bottom)
     }
 
     private func day(_ index: Int) -> String {
         let date = Calendar.current.date(byAdding: .day, value: index - values.count + 1, to: today)!
         return date.formatted(Date.FormatStyle(locale: german).weekday(.narrow))
+    }
+}
+
+/// Der Standort in der Mitte, Norden oben, und das Flugzeug in seiner Richtung. Der äußere Ring steht für 90 km, so weit wird gesucht.
+struct Radar: View {
+    /// Leer, solange kein Flugzeug gefunden ist.
+    let plane: (bearing: Double, kilometers: Double)?
+
+    var body: some View {
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2), reach = size.width / 2 - 1
+            func circle(_ middle: CGPoint, _ radius: Double) -> Path {
+                Path(ellipseIn: CGRect(x: middle.x - radius, y: middle.y - radius, width: 2 * radius, height: 2 * radius))
+            }
+            for radius in [reach, reach / 2] { context.stroke(circle(center, radius), with: .color(.white.opacity(0.4)), lineWidth: 1) }
+            context.fill(circle(center, 2), with: .color(.white))
+            if let plane {
+                // Die Wurzel rückt nahe Flugzeuge nach außen, sonst lägen fast alle auf dem Standort. Ganz am Rand würde der Punkt abgeschnitten.
+                let distance = min(0.85, max(0.3, (plane.kilometers / 90).squareRoot())) * reach
+                let point = CGPoint(x: center.x + sin(plane.bearing) * distance, y: center.y - cos(plane.bearing) * distance)
+                context.fill(circle(point, 6.5), with: .color(.mint.opacity(0.25)))
+                context.fill(circle(point, 3.2), with: .color(.mint))
+            }
+        }
+        .frame(width: 48, height: 48)
+    }
+}
+
+/// Die sechs Stufen des Luftqualitätsindex, je 20 Punkte breit, mit einem Zeiger auf dem aktuellen Wert.
+struct AirScale: View {
+    let index: Double
+    private static let colors: [Color] = [.cyan, .green, .yellow, .orange, .red, .purple]
+
+    var body: some View {
+        HStack(spacing: 1.5) {
+            ForEach(Self.colors, id: \.self) { Capsule().fill($0).frame(width: 7.75, height: 4) }
+        }
+        .padding(.top, 5)
+        .overlay(alignment: .topLeading) {
+            Path { $0.addLines([CGPoint(x: -2.6, y: 0), CGPoint(x: 2.6, y: 0), CGPoint(x: 0, y: 4)]) }.fill(.white)
+                .offset(x: min(5.9, max(0.1, index / 20)) * 9.25)
+        }
+    }
+}
+
+/// Weg der Sonne von Auf- bis Untergang; nachts ohne Sonne.
+struct DayArc: View {
+    let progress: Double?
+
+    var body: some View {
+        Canvas { context, size in
+            let ground = size.height - 3, reach = size.width / 2 - 4
+            func point(_ part: Double) -> CGPoint {
+                CGPoint(x: size.width / 2 - cos(part * .pi) * reach, y: ground - sin(part * .pi) * (ground - 4))
+            }
+            var arc = Path(), horizon = Path()
+            arc.addLines(stride(from: 0.0, through: 1, by: 0.05).map(point))
+            horizon.addLines([CGPoint(x: 0, y: ground), CGPoint(x: size.width, y: ground)])
+            context.stroke(arc, with: .color(.white.opacity(0.4)), lineWidth: 1.4)
+            context.stroke(horizon, with: .color(.white.opacity(0.4)), lineWidth: 1)
+            if let progress {
+                let sun = point(progress)
+                context.fill(Path(ellipseIn: CGRect(x: sun.x - 3.5, y: sun.y - 3.5, width: 7, height: 7)), with: .color(.yellow))
+            }
+        }
+        .frame(width: 58, height: 34)
     }
 }
 
@@ -109,14 +179,15 @@ struct MoonSymbol: View {
             context.fill(Path(ellipseIn: CGRect(origin: .zero, size: size)), with: .color(.white.opacity(0.15)))
             context.fill(lit, with: .color(Color(red: 1, green: 0.93, blue: 0.7)))
         }
-        .frame(width: 30, height: 30)
+        .frame(width: 44, height: 44)
     }
 }
 
-/// Schwebender Astronaut mit Sicherungsleine als weiße Silhouette, gezeichnet auf einem Feld von 44 x 38 Punkten.
+/// Schwebender Astronaut mit Sicherungsleine als weiße Silhouette, gezeichnet auf einem Feld von 44 x 38 Punkten und vergrößert.
 struct AstronautSymbol: View {
     var body: some View {
-        Canvas { context, _ in
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 44, y: size.height / 38)
             func limb(_ points: [CGPoint], _ width: Double) {
                 var path = Path()
                 path.addLines(points)
@@ -142,14 +213,15 @@ struct AstronautSymbol: View {
             context.blendMode = .destinationOut
             context.fill(Path(roundedRect: CGRect(x: 16.5, y: 4.2, width: 8, height: 6.2), cornerRadius: 3), with: .color(.black))
         }
-        .frame(width: 44, height: 38)
+        .frame(width: 48.6, height: 42)
     }
 }
 
-/// Schräg aufsteigende Rakete als weiße Silhouette mit Flamme, aufrecht gezeichnet auf einem Feld von 20 x 38 Punkten.
+/// Schräg aufsteigende Rakete als weiße Silhouette mit Flamme, aufrecht gezeichnet auf einem Feld von 20 x 38 Punkten und vergrößert.
 struct RocketSymbol: View {
     var body: some View {
-        Canvas { context, _ in
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 20, y: size.height / 38)
             func shape(_ color: Color, from start: CGPoint, _ curves: [(to: CGPoint, control: CGPoint)]) {
                 var path = Path()
                 path.move(to: start)
@@ -169,8 +241,7 @@ struct RocketSymbol: View {
             context.blendMode = .destinationOut
             context.fill(Path(ellipseIn: CGRect(x: 7.4, y: 9, width: 5.2, height: 5.2)), with: .color(.black))
         }
-        .frame(width: 20, height: 38)
+        .frame(width: 24.2, height: 46)
         .rotationEffect(.degrees(35))
-        .frame(width: 40, height: 38)
     }
 }

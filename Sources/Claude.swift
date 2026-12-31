@@ -71,6 +71,14 @@ actor TokenLog {
     }
 }
 
+/// Etwa "Stärkster Tag: Samstag, 1,5M"; nil, wenn es in der ganzen Woche keine Tokens gab. Der letzte Wert ist heute.
+func busiestDay(_ week: [Tokens], today: Date) -> String? {
+    guard let best = week.indices.max(by: { week[$0].total < week[$1].total }), week[best].total > 0 else { return nil }
+    let date = Calendar.current.date(byAdding: .day, value: best - week.count + 1, to: today)!
+    let name = best == week.count - 1 ? "heute" : date.formatted(Date.FormatStyle(locale: german).weekday(.wide))
+    return "Stärkster Tag: \(name), \(short(week[best].total))"
+}
+
 /// Verbrauchter Anteil der Abo-Limits in Prozent.
 struct Limits {
     /// Das laufende 5-Stunden-Fenster.
@@ -81,10 +89,9 @@ struct Limits {
     let sessionReset: Date?
     let weekReset: String?
 
-    /// Etwa "Neu in 1 Std 20 Min · Woche ab 1.1., 1:00".
-    func resets(now: Date) -> String {
-        [sessionReset.map { $0 > now ? "Neu in \(durationText($0.timeIntervalSince(now)))" : "Gleich neu" },
-         weekReset.map { "Woche ab \($0)" }].compactMap { $0 }.joined(separator: " · ")
+    /// Wann das Fenster neu beginnt, etwa "neu in 1 Std 20 Min".
+    func sessionText(now: Date) -> String? {
+        sessionReset.map { $0 > now ? "neu in \(durationText($0.timeIntervalSince(now)))" : "gleich neu" }
     }
 
     /// Orange ab 80 %, rot ab 95 %, sonst nil.
@@ -109,7 +116,7 @@ struct Limits {
         }
     }
 
-    /// Macht aus "resets Jan 1, 2027 at 1am" den Tag "1.1., " und die Uhrzeit; ohne Datum bleibt der Tag leer.
+    /// Macht aus "resets Jan 1, 2027 at 1am" den Tag "neu am 1.1., " und die Uhrzeit; ohne Datum steht dort "neu um ".
     private static func reset(in text: String, after label: String) -> (day: String, hour: Int, minute: Int)? {
         guard let line = text.split(separator: "\n").first(where: { $0.hasPrefix(label) }),
               let match = line.firstMatch(of: #/resets (?:([A-Z][a-z]{2}) (\d+)(?:, \d+)? at )?(\d+)(?::(\d+))?([ap])m/#),
@@ -117,8 +124,8 @@ struct Limits {
         // 12am ist 0 Uhr, 12pm ist 12 Uhr.
         let (hour24, minute) = (hour % 12 + (match.5 == "p" ? 12 : 0), match.4.flatMap { Int($0) } ?? 0)
         let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-        guard let name = match.1, let day = match.2, let month = months.firstIndex(of: String(name)) else { return ("", hour24, minute) }
-        return ("\(day).\(month + 1)., ", hour24, minute)
+        guard let name = match.1, let day = match.2, let month = months.firstIndex(of: String(name)) else { return ("neu um ", hour24, minute) }
+        return ("neu am \(day).\(month + 1)., ", hour24, minute)
     }
 }
 

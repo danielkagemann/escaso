@@ -17,7 +17,7 @@ struct HistoryReply: Decodable {
 
     /// Bleibt den ganzen Tag gleich und wechselt von Jahr zu Jahr. Nur Texte, die in drei Zeilen passen, sonst der kürzeste.
     func pick(year: Int) -> HistoryEvent? {
-        let short = events.filter { $0.text.count <= 110 }
+        let short = events.filter { $0.text.count <= 95 }
         return short.isEmpty ? events.min { $0.text.count < $1.text.count } : short[year % short.count]
     }
 }

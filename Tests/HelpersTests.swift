@@ -15,13 +15,13 @@ import Testing
 }
 
 @Test("Kalenderwoche: der Jahreswechsel gehört zur Woche mit dem Donnerstag") func calendarWeek() {
-    func text(_ year: Int, _ month: Int, _ day: Int) -> String {
-        dateText(Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!)
+    func week(_ year: Int, _ month: Int, _ day: Int) -> Int {
+        calendarWeek(Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12))!)
     }
-    #expect(text(2026, 12, 30) == "Mittwoch, 30. Dezember · KW 53")
-    #expect(text(2027, 1, 3) == "Sonntag, 3. Januar · KW 53")
-    #expect(text(2027, 1, 4) == "Montag, 4. Januar · KW 1")
-    #expect(text(2024, 12, 30) == "Montag, 30. Dezember · KW 1")
+    #expect(week(2026, 12, 30) == 53)
+    #expect(week(2027, 1, 3) == 53)
+    #expect(week(2027, 1, 4) == 1)
+    #expect(week(2024, 12, 30) == 1)
 }
 
 @Test("Keine Abfrage enthält den genauen Standort") func roundedLocation() {

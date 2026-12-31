@@ -9,7 +9,7 @@ import Testing
     let event = #"{"events":[{"text":"A","year":1911}]}"#
     let forecast = #"""
         {"current":{"temperature_2m":7.5,"apparent_temperature":4.0,"wind_speed_10m":13.9,"weather_code":3,"is_day":0},
-         "hourly":{"time":[0],"temperature_2m":[7.5],"precipitation":[0],"snowfall":[0]},
+         "hourly":{"time":[0],"precipitation":[0],"snowfall":[0]},
          "daily":{"sunrise":[0],"sunset":[0],"temperature_2m_max":[11.0],"temperature_2m_min":[4.7]}}
         """#
 

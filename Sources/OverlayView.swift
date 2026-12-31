@@ -160,36 +160,37 @@ enum Page: String, CaseIterable {
     }
 }
 
-/// Das ganze Overlay: oben AUTO und die Pfeile, darunter die gewählte Seite.
+/// Das ganze Overlay als Karte: links das Bild der Seite, dann ihre drei Textzeilen, rechts Blättern, AUTO und die Seitenmarken.
 struct OverlayView: View {
     @ObservedObject var usage: Usage
     @ObservedObject var location: LocationInfo
-    var onResize: (CGSize) -> Void = { _ in }
     var onHide: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    static let size = CGSize(width: 340, height: 64)
+    private static let panelWidth = 72.0
+
     var body: some View {
-        VStack(spacing: 0) {
-            navigation.padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 6)
-            Rectangle().fill(.white.opacity(0.2)).frame(height: 1)
-            // Übereinander, damit beim Überblenden alte und neue Seite am selben Platz liegen.
-            ZStack {
-                if let start = usage.catStart {
-                    // Ein Klick schickt sie wieder weg.
-                    WalkingCat(start: start).contentShape(.rect).onTapGesture { usage.catStart = nil }
-                } else {
-                    // Ohne fixedSize würde die feste Höhe die Hauptzeile mancher Seiten verkleinern.
-                    content.fixedSize(horizontal: false, vertical: true).id(usage.page).transition(.opacity)
+        Group {
+            if let start = usage.catStart {
+                // Ein Klick schickt sie wieder weg.
+                WalkingCat(start: start).padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(.rect).onTapGesture { usage.catStart = nil }
+            } else {
+                HStack(spacing: 0) {
+                    // Übereinander, damit beim Überblenden alte und neue Seite am selben Platz liegen.
+                    ZStack { pageRow.id(usage.page).transition(.opacity) }
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: usage.page)
+                    navigation
                 }
+                .overlay(alignment: .trailing) { pageMarks.padding(.vertical, 7).padding(.trailing, 3) }
+                .background(alignment: .leading) { Color.white.opacity(0.07).frame(width: Self.panelWidth) }
             }
-            // Für alle Seiten gleich, damit das Fenster nicht springt. Die Uhr und drei Zeilen Geschichte passen gerade hinein.
-            .frame(height: 76)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: usage.page)
-            .padding(.horizontal, 18).padding(.vertical, 12)
         }
-        .frame(width: 340)
+        .frame(width: Self.size.width, height: Self.size.height)
         .foregroundStyle(.white)
-        .background(.black.opacity(0.85), in: .rect(cornerRadius: 12))
+        .background(.black.opacity(0.85))
+        .clipShape(.rect(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.25)))
         .contentShape(.rect)
         .contextMenu {
@@ -206,8 +207,6 @@ struct OverlayView: View {
             Button("Ausblenden (⌃⌥E)", action: onHide)
             Button("Beenden") { NSApp.terminate(nil) }
         }
-        .fixedSize()
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { onResize($0) }
         // Jede Aufgabe startet neu, wenn das Overlay wieder zu sehen ist, und aktualisiert dann sofort.
         .task(id: "\(usage.page) \(usage.visible)") {
             while usage.visible, !Task.isCancelled {
@@ -271,42 +270,43 @@ struct OverlayView: View {
         usage.page = page
     }
 
-    // MARK: Kopfzeile
+    // MARK: Navigation
 
     private var navigation: some View {
         HStack(spacing: 0) {
-            Button { usage.auto = true } label: {
-                Text("AUTO").font(.system(size: 9, weight: .bold))
-                    .opacity(usage.auto ? 1 : 0.5)
-                    .frame(width: 34, height: 22, alignment: .leading)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .help("Automatisch wechseln")
-            .accessibilityLabel("Automatisch wechseln")
-            .accessibilityAddTraits(usage.auto ? .isSelected : [])
-            Spacer()
             // Erscheint erst ab 80 %, damit die Warnung auf jeder Seite auffällt. Der höhere der beiden Werte zählt.
-            if !usage.hidden.contains(.limits), let limits = usage.limits, let color = Limits.warning(max(limits.session, limits.week)) {
-                headerButton("gauge.medium", Page.limits.rawValue) { usage.page = .limits }.foregroundStyle(color)
-            }
-            headerButton("chevron.left", "Vorherige Seite") { usage.nextPage(backwards: true) }
-            headerButton("chevron.right", "Nächste Seite") { usage.nextPage() }
-            Menu {
-                ForEach(usage.shownPages, id: \.self) { page in
-                    // Toggle statt Button, weil er die aktuelle Seite mit einem Haken zeigt.
-                    Toggle(page.rawValue, isOn: Binding { usage.page == page } set: { _ in browse { usage.page = page } })
+            if usage.page != .limits, !usage.hidden.contains(.limits), let limits = usage.limits,
+               let color = Limits.warning(max(limits.session, limits.week)) {
+                Button { browse { usage.page = .limits } } label: {
+                    Text(percent(max(limits.session, limits.week))).font(.system(size: 10.5, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 5).frame(height: 18)
+                        .background(color, in: .capsule)
                 }
-            } label: {
-                headerSymbol("ellipsis")
+                .buttonStyle(.plain)
+                .help(Page.limits.rawValue)
+                .accessibilityLabel("\(Page.limits.rawValue): \(percent(max(limits.session, limits.week)))")
+                .padding(.leading, 6)
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Seite wählen")
-            .accessibilityLabel("Seite wählen")
+            VStack(spacing: 0) {
+                navigationButton("Vorherige Seite", Image(systemName: "chevron.up")) { browse { usage.nextPage(backwards: true) } }
+                navigationButton("Automatisch wechseln", Text("AUTO").font(.system(size: 8.5, weight: .heavy))) { usage.auto.toggle() }
+                    .foregroundStyle(usage.auto ? .mint : .white.opacity(0.75))
+                    .accessibilityAddTraits(usage.auto ? .isSelected : [])
+                navigationButton("Nächste Seite", Image(systemName: "chevron.down")) { browse { usage.nextPage() } }
+            }
+            .padding(.vertical, 2).padding(.trailing, 7)
         }
+    }
+
+    /// Eine Marke pro gewählter Seite, die aktuelle leuchtet; grün, solange AUTO läuft.
+    private var pageMarks: some View {
+        VStack(spacing: 1.5) {
+            ForEach(usage.shownPages, id: \.self) { page in
+                Capsule().fill(page != usage.page ? .white.opacity(0.2) : usage.auto ? .mint : .white).frame(width: 2)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     /// Wer selbst blättert, beendet AUTO und schickt die Katze weg.
@@ -316,14 +316,10 @@ struct OverlayView: View {
         action()
     }
 
-    private func headerSymbol(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 11, weight: .semibold))
-            .frame(width: 28, height: 22)
-            .contentShape(.rect)
-    }
-
-    private func headerButton(_ symbol: String, _ name: String, action: @escaping () -> Void) -> some View {
-        Button { browse(action) } label: { headerSymbol(symbol) }
+    private func navigationButton(_ name: String, _ label: some View, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            label.font(.system(size: 11, weight: .semibold)).frame(width: 30).frame(maxHeight: .infinity).contentShape(.rect)
+        }
         .buttonStyle(.plain)
         .help(name)
         .accessibilityLabel(name)
@@ -331,93 +327,162 @@ struct OverlayView: View {
 
     // MARK: Seiteninhalt
 
-    /// Uhr, Limits und Geschichte haben eine eigene Darstellung, alle anderen Seiten Titel, Hauptzeile und Symbol.
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if usage.page == .clock {
-                TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { context in
-                    VStack(alignment: .leading, spacing: 6) {
-                        caption(dateText(context.date))
-                        MatrixClock(text: value(now: context.date))
-                    }
-                }
-            } else if usage.page == .limits, let limits = usage.limits {
-                caption(title)
-                bar("Jetzt", limits.session)
-                bar("Woche", limits.week)
-            } else if usage.page == .history {
-                caption(title)
-                Text(value(now: .now)).font(.callout).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-            } else {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        caption(title)
-                        TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { context in
-                            Text(value(now: context.date)).font(.title3.weight(.medium)).monospacedDigit()
-                                .lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    // Die Flugseite braucht die ganze Breite für lange Städtenamen.
-                    if usage.page != .flight {
-                        symbol.font(.system(size: 28)).frame(minWidth: 40).accessibilityHidden(true)
-                    }
-                }
-            }
-            details.font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-            if usage.page == .weather, let curve = location.weather?.curve {
-                HStack(spacing: 8) {
-                    Curve(heights: curve.heights).accessibilityHidden(true)
-                    caption(curve.end)
-                }
-                .frame(height: 24)
+    /// Bild und Text. Nur Seiten mit Sekunden zeichnen sich jede Sekunde neu.
+    private var pageRow: some View {
+        let seconds = [.clock, .iss, .launch].contains(usage.page)
+        return TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: seconds ? 1 : 60)) { context in
+            HStack(spacing: 11) {
+                picture(now: context.date)
+                content(now: context.date).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Bild der Seite oder ihre wichtigste Zahl. Ein Klick öffnet das Seitenmenü.
+    private func picture(now: Date) -> some View {
+        let number = number(now: now)
+        return ZStack {
+            if let number {
+                VStack(spacing: 0) {
+                    Text(number.value).font(.system(size: usage.page == .history ? 20 : 26, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(usage.page == .countdown ? .pink : .white)
+                    small(number.unit).fontWeight(.semibold)
+                }
+                .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 4)
+            } else {
+                symbol(now: now).font(.system(size: 30))
+            }
+        }
+        .frame(width: Self.panelWidth).frame(maxHeight: .infinity)
+        .accessibilityHidden(true)
+        // Das Menü liegt unsichtbar darüber, weil es als eigene Beschriftung nur Text und Bilder zeichnet.
+        .overlay {
+            Menu {
+                ForEach(usage.shownPages, id: \.self) { page in
+                    // Toggle statt Button, weil er die aktuelle Seite mit einem Haken zeigt.
+                    Toggle(page.rawValue, isOn: Binding { usage.page == page } set: { _ in browse { usage.page = page } })
+                }
+            } label: {
+                Color.clear.frame(width: Self.panelWidth).frame(maxHeight: .infinity).contentShape(.rect)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .help("\(usage.page.rawValue) – Seite wählen")
+            .accessibilityLabel("Seite wählen")
+            .accessibilityValue([usage.page.rawValue, number?.value, number?.unit].compactMap { $0 }.joined(separator: " "))
+        }
+    }
+
+    private func number(now: Date) -> (value: String, unit: String)? {
+        switch usage.page {
+        case .clock:
+            return (now.formatted(style.day()).filter(\.isNumber), now.formatted(style.weekday(.short)).uppercased().filter(\.isLetter))
+        case .history: return usage.event?.yearText.map { ($0, "Wikipedia") }
+        case .countdown:
+            guard let left = usage.countdown.map({ days(from: now, to: $0.date) }), left > 0 else { return nil }
+            return ("\(left)", left == 1 ? "Tag" : "Tage")
+        default: return nil
+        }
+    }
+
+    @ViewBuilder private func symbol(now: Date) -> some View {
+        switch usage.page {
+        case .clock: EmptyView() // zeigt immer den Tag
+        case .limits:
+            if let limits = usage.limits { LimitRings(session: limits.session, week: limits.week) }
+            else { Image(systemName: "gauge.medium") }
+        case .tokens:
+            if let week = usage.tokenWeek { WeekBars(values: week.map(\.total), today: now) }
+            else { Image(systemName: "sparkles").foregroundStyle(.orange.gradient) }
+        case .flight: Radar(plane: location.flight?.position)
+        case .weather:
+            let current = location.weather?.current
+            Image(systemName: current.map { Weather.symbol(code: $0.weather_code, day: $0.is_day == 1) } ?? "cloud.fill").symbolRenderingMode(.multicolor)
+        case .air:
+            VStack(spacing: 4) {
+                Image(systemName: "leaf.fill").font(.system(size: 24)).foregroundStyle((location.air?.color ?? .gray).gradient)
+                if let index = location.air?.current.european_aqi { AirScale(index: index) }
+            }
+        case .sun:
+            if let weather = location.weather { DayArc(progress: weather.dayProgress(now: now)) }
+            else { Image(systemName: "sun.horizon.fill").symbolRenderingMode(.multicolor) }
+        case .moon: MoonSymbol(angle: moonPhase(now).angle)
+        case .iss: AstronautSymbol()
+        case .launch: RocketSymbol()
+        case .history: Image(systemName: "book.closed.fill")
+        case .countdown: Image(systemName: "calendar").foregroundStyle(.pink.gradient)
+        }
+    }
+
+    /// Uhr, Limits und Geschichte haben eine eigene Darstellung, alle anderen Seiten Titel, Hauptzeile und Detailzeile.
+    @ViewBuilder private func content(now: Date) -> some View {
+        if usage.page == .clock {
+            VStack(alignment: .leading, spacing: 4) {
+                MatrixClock(text: now.formatted(style.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))).frame(maxHeight: 35)
+                small("\(now.formatted(style.month(.wide))) · Kalenderwoche \(calendarWeek(now))")
+            }
+        } else if usage.page == .limits, let limits = usage.limits {
+            VStack(alignment: .leading, spacing: 5) {
+                limitRow("Jetzt", limits.session, .mint, reset: limits.sessionText(now: now))
+                limitRow("Woche", limits.week, LimitRings.weekColor, reset: limits.weekReset)
+            }
+        } else if usage.page == .history, let event = usage.event {
+            // Der Text selbst ist der Link, denn die Lizenz verlangt die Quelle.
+            Link(destination: URL(string: "https://de.wikipedia.org/")!) {
+                Text(event.text).font(.system(size: 12, weight: .medium)).lineLimit(3).multilineTextAlignment(.leading)
+            }
+            .help(event.text)
+        } else {
+            VStack(alignment: .leading, spacing: 1) {
+                small(title(now: now)).help(title(now: now))
+                Text(value(now: now)).font(.system(size: 16, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                details(now: now).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.75)).monospacedDigit().lineLimit(1)
+            }
+        }
     }
 
     private var style: Date.FormatStyle { Date.FormatStyle(locale: german) }
 
-    private func caption(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+    private func small(_ text: String) -> some View {
+        Text(text).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
     }
 
-    // Eigener Balken, weil macOS den ProgressView in nie aktiven Fenstern grau zeichnet.
-    private func bar(_ name: String, _ percent: Double) -> some View {
-        let warning = Limits.warning(percent)
-        return HStack(spacing: 8) {
-            Text(name).frame(width: 44, alignment: .leading)
-            Capsule().fill(.white.opacity(0.15)).frame(height: 7).overlay(alignment: .leading) {
-                GeometryReader { area in
-                    // Mindestens so breit wie hoch, sonst wäre der Balken bei 0 % kein Kreis mehr.
-                    Capsule().fill((warning ?? .mint).gradient).frame(width: max(7, area.size.width * min(1, percent / 100)))
-                }
-            }
-            Text("\(Int(percent.rounded()))%").monospacedDigit().foregroundStyle(warning ?? .white)
-                .frame(width: 38, alignment: .trailing)
+    private func percent(_ value: Double) -> String { "\(Int(value.rounded())) %" }
+
+    /// Der Farbpunkt gehört zum Ring gleicher Farbe im Bild.
+    private func limitRow(_ name: String, _ value: Double, _ color: Color, reset: String?) -> some View {
+        let warning = Limits.warning(value)
+        return HStack(spacing: 6) {
+            Circle().fill(warning ?? color).frame(width: 7, height: 7)
+            Text(name).frame(width: 43, alignment: .leading)
+            Text(percent(value)).monospacedDigit().foregroundStyle(warning ?? .white).fixedSize().frame(width: 42, alignment: .leading)
+            if let reset { small(reset).monospacedDigit() }
         }
-        .font(.callout.weight(.medium))
+        .font(.system(size: 13, weight: .semibold))
         .accessibilityElement(children: .combine)
     }
 
-    private var title: String {
-        switch usage.page {
+    /// Die kleine erste Zeile.
+    private func title(now: Date) -> String {
+        let extra: String? = switch usage.page {
+        case .weather: location.weather?.feel
+        case .air: location.air?.uv
+        case .launch: usage.launches?.next(after: now)?.rocket.configuration.name
+        default: nil
+        }
+        return switch usage.page {
         case .flight: location.flight?.title ?? usage.page.rawValue
-        case .sun: location.weather?.nextSunEvent(now: .now)?.name ?? usage.page.rawValue
-        case .weather: [usage.page.rawValue, location.weather?.feel].compactMap { $0 }.joined(separator: " · ")
-        case .launch: [usage.page.rawValue, usage.launches?.next(after: .now)?.rocket.configuration.name].compactMap { $0 }.joined(separator: " · ")
-        case .history: [usage.page.rawValue, usage.event?.yearText].compactMap { $0 }.joined(separator: " · ")
-        case .countdown: [usage.page.rawValue, usage.countdown?.text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-        case .air: [usage.page.rawValue, location.air?.uv].compactMap { $0 }.joined(separator: " · ")
-        default: usage.page.rawValue
+        case .sun: location.weather?.nextSunEvent(now: now)?.name ?? usage.page.rawValue
+        default: [usage.page.rawValue, extra].compactMap { $0 }.joined(separator: " · ")
         }
     }
 
-    /// Die große Hauptzeile.
+    /// Die Hauptzeile.
     private func value(now: Date) -> String {
         switch usage.page {
-        case .clock: now.formatted(style.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
-        case .limits: usage.limitsProblem?.rawValue ?? "–" // Mit Daten zeigt die Seite Balken.
+        case .clock: "" // zeichnet sich selbst
+        case .limits: usage.limitsProblem?.rawValue ?? "–" // Mit Daten zeigt die Seite beide Werte.
         case .tokens: usage.tokens.map { "↑ \(short($0.input))  ↓ \(short($0.output))" } ?? (usage.tokensMissing ? "Keine Claude-Logs" : "–")
         case .flight: location.flight?.text ?? location.missing(.flight)
         case .weather: location.weather?.summary(now: now) ?? location.missing(.weather)
@@ -430,70 +495,46 @@ struct OverlayView: View {
         case .launch:
             if let launches = usage.launches { launches.next(after: now)?.countdown(now: now) ?? "Kein Termin bekannt" }
             else { usage.launchesFailed ? "Daten nicht erreichbar" : "–" }
-        case .history: usage.event?.text ?? (usage.eventFailed ? "Daten nicht erreichbar" : "–")
-        case .countdown: usage.countdown?.remaining(now: now) ?? "Noch nichts eingestellt"
+        case .history: usage.eventFailed ? "Daten nicht erreichbar" : "–"
+        case .countdown: usage.countdown?.headline(now: now) ?? "Noch nichts eingestellt"
         }
     }
 
-    /// Die kleine dritte Zeile.
-    @ViewBuilder private var details: some View {
+    /// Die kleine dritte Zeile; ohne Daten bleibt sie weg.
+    @ViewBuilder private func details(now: Date) -> some View {
         if location.needsPermission(usage.page) {
             Link(destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!) {
-                Text("Standort in den Einstellungen erlauben …").underline()
+                Text("In den Einstellungen erlauben …").underline()
             }
         } else {
-            pageDetails
-        }
-    }
-
-    @ViewBuilder private var pageDetails: some View {
-        switch usage.page {
-        case .clock, .tokens: EmptyView()
-        case .limits:
-            if let limits = usage.limits, !limits.resets(now: .now).isEmpty {
-                TimelineView(.everyMinute) { Text(limits.resets(now: $0.date)) }
-            }
-        case .flight: if let details = location.flight?.details, !details.isEmpty { Text(details) }
-        case .weather: if let weather = location.weather { openMeteoLink(weather.range.map { "\($0) · " } ?? "Daten: ") }
-        case .air: if let air = location.air { openMeteoLink("\(air.pollen) · ") }
-        case .sun: if location.weather != nil { openMeteoLink("Daten: ") }
-        case .moon: Text(moonriseText)
-        case .iss:
-            if let next = nextSighting(now: .now) {
+            switch usage.page {
+            case .tokens: if let text = busiestDay(usage.tokenWeek ?? [], today: now) { Text(text) }
+            case .flight where location.flight?.details.isEmpty == false: Text(location.flight!.details).help(location.flight!.details)
+            case .weather where location.weather != nil:
+                openMeteo(location.weather!.range.map { "\($0) · " } ?? "Daten: ")
+            case .air where location.air != nil: openMeteo("\(location.air!.pollen) · ")
+            case .sun where location.weather != nil: openMeteo("Daten: ")
+            case .moon: Text(moonriseText)
+            case .iss where nextSighting(now: now) != nil:
+                let next = nextSighting(now: now)!
                 Text("\(compass(next.from)) → \(compass(next.to)) · bis \(Int(next.elevation.rounded()))° hoch")
+            case .iss where location.sightings != nil: Text("in den nächsten 3 Tagen")
+            case .launch where usage.launches?.next(after: now) != nil:
+                let text = usage.launches!.next(after: now)!.details
+                Text(text).help(text)
+            case .countdown:
+                if let date = usage.countdown?.date { Text(date.formatted(style.weekday(.wide).day().month(.wide).year())) }
+                else { Button { usage.editCountdown() } label: { Text("Text und Datum wählen …").underline() }.buttonStyle(.plain) }
+            default: EmptyView()
             }
-        case .launch: if let next = usage.launches?.next(after: .now) { Text(next.details) }
-        case .countdown:
-            if let date = usage.countdown?.date { Text(date.formatted(style.weekday(.wide).day().month(.wide).year())) }
-            else { Button { usage.editCountdown() } label: { Text("Text und Datum wählen …").underline() }.buttonStyle(.plain) }
-        case .history: if usage.event != nil { Link("Quelle: Wikipedia", destination: URL(string: "https://de.wikipedia.org/")!) }
         }
     }
 
-    /// Den Link verlangt die Lizenz von Open-Meteo überall, wo ihre Daten erscheinen.
-    private func openMeteoLink(_ prefix: String) -> some View {
-        Link("\(prefix)Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
-    }
-
-    @ViewBuilder private var symbol: some View {
-        switch usage.page {
-        case .clock, .limits, .flight, .history: EmptyView()
-        case .tokens:
-            if let week = usage.tokenWeek { WeekBars(values: week.map(\.total), today: .now) }
-            else { Image(systemName: "sparkles").foregroundStyle(.orange.gradient) }
-        case .weather:
-            if let now = location.weather?.current {
-                Image(systemName: Weather.symbol(code: now.weather_code, day: now.is_day == 1)).symbolRenderingMode(.multicolor)
-            }
-        case .air: Image(systemName: "leaf.fill").foregroundStyle((location.air?.color ?? .gray).gradient)
-        case .sun:
-            if let next = location.weather?.nextSunEvent(now: .now) {
-                Image(systemName: next.symbol).symbolRenderingMode(.multicolor)
-            }
-        case .moon: MoonSymbol(angle: moonPhase(.now).angle)
-        case .iss: AstronautSymbol()
-        case .launch: RocketSymbol()
-        case .countdown: Image(systemName: "calendar").foregroundStyle(.pink.gradient)
+    /// Den Link verlangt die Lizenz von Open-Meteo überall, wo ihre Daten erscheinen. Deshalb kürzt Platzmangel nur den Text davor.
+    private func openMeteo(_ text: String) -> some View {
+        HStack(spacing: 0) {
+            Text(text).help(text)
+            Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!).fixedSize()
         }
     }
 
@@ -511,16 +552,11 @@ struct OverlayView: View {
 
     private func issText(now: Date) -> String {
         guard location.sightings != nil else { return location.missing(.iss) }
-        guard let next = nextSighting(now: now) else { return "3 Tage nicht sichtbar" }
+        guard let next = nextSighting(now: now) else { return "Kein Überflug" }
         if next.start <= now { return "Jetzt!" }
         if Calendar.current.isDate(next.start, inSameDayAs: now) {
             return "\(clockText(next.start)) · in \(durationText(next.start.timeIntervalSince(now)))"
         }
         return dayText(next.start, now: now)
-    }
-
-    /// Große Zahlen kurz, etwa 93K. Englisch, weil Deutsch daraus "93.000" macht.
-    private func short(_ count: Int) -> String {
-        count.formatted(.number.notation(.compactName).locale(Locale(identifier: "en_US")))
     }
 }
