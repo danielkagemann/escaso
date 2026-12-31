@@ -337,7 +337,7 @@ struct OverlayView: View {
             if usage.page == .clock {
                 TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: 1)) { context in
                     VStack(alignment: .leading, spacing: 6) {
-                        caption(context.date.formatted(style.weekday(.wide).day().month(.wide)))
+                        caption(dateText(context.date))
                         MatrixClock(text: value(now: context.date))
                     }
                 }

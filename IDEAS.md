@@ -44,7 +44,6 @@ Effort is a rough estimate; none of these have been tried yet.
 | **Tomorrow's weather**        | In the evening the third line says "Morgen 3° bis 7°, Regen" instead of today's range           | S      |
 | **Yearly countdown**          | A tick for birthdays, so the countdown starts again each year instead of saying "vorbei"        | S      |
 | **Several countdowns**        | Keep more than one and show the next one due                                                    | M      |
-| **Calendar week**             | "Mittwoch, 30. Dezember · KW 53" on the clock page                                              | S      |
 | **Next page shortcut**        | For example ⌃⌥→, next to the existing ⌃⌥E for hiding                                            | S      |
 
 ## Better as a signal than as a page

@@ -23,6 +23,12 @@ func clockText(_ date: Date) -> String {
     date.formatted(Date.FormatStyle(locale: german).hour().minute())
 }
 
+/// Etwa "Mittwoch, 30. Dezember · KW 53". Die Woche immer nach ISO, egal welche Region der Mac eingestellt hat.
+func dateText(_ date: Date) -> String {
+    let week = Calendar(identifier: .iso8601).component(.weekOfYear, from: date)
+    return "\(date.formatted(Date.FormatStyle(locale: german).weekday(.wide).day().month(.wide))) · KW \(week)"
+}
+
 /// Kalendertage zwischen zwei Zeitpunkten, egal zu welcher Uhrzeit.
 func days(from start: Date, to end: Date) -> Int {
     let calendar = Calendar.current

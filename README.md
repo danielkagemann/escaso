@@ -6,7 +6,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 ## Views
 
-- **Uhrzeit** — the current local time in dot-matrix digits, with the date.
+- **Uhrzeit** — the current local time in dot-matrix digits, with the date and the calendar week (ISO 8601, as used in Germany).
 - **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as progress bars; bars turn orange at 80% and red at 95%, and a gauge in the same colour appears at the top of every view; click it to open this one.
 - **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day, with a small bar for each of the last seven days (input plus output, today in orange). The tallest bar is the busiest day.
 - **Nächster Flug** — the nearest airborne aircraft to the Mac, including flight number, distance, direction, altitude, ground speed, aircraft type, route, and airline when available.
