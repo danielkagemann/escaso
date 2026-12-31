@@ -18,7 +18,8 @@ final class OverlayHostingView: NSHostingView<OverlayView> {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Über allen Fenstern und auf allen Spaces, außer bei Vollbild-Apps. Dort gilt es als nicht sichtbar und pausiert.
         // Nur .fullScreenAuxiliary wegzulassen reicht nicht, dann erscheint es trotzdem.
-        panel.level = .statusBar
+        // Knapp unter den Mitteilungen von macOS (gemessen: Menüleiste minus 1), damit diese lesbar bleiben.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue - 2)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone, .stationary]
         panel.hidesOnDeactivate = false
         panel.isOpaque = false
