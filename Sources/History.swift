@@ -3,8 +3,20 @@
 import Foundation
 
 struct HistoryEvent: Decodable {
+    struct Article: Decodable {
+        struct Links: Decodable { let desktop: Desktop }
+        struct Desktop: Decodable { let page: String }
+        let content_urls: Links
+    }
     let text: String
     let year: Int?
+    let pages: [Article]?
+
+    /// Der erste Artikel zum Ereignis, sonst die Startseite. Die Adresse kommt von außen, deshalb nur Wikipedia zulassen.
+    var url: URL {
+        pages?.first.flatMap { URL(string: $0.content_urls.desktop.page) }.flatMap { $0.scheme == "https" && $0.host() == "de.wikipedia.org" ? $0 : nil }
+            ?? URL(string: "https://de.wikipedia.org/")!
+    }
 
     /// Jahre vor Christus liefert der Dienst als negative Zahl.
     var yearText: String? {

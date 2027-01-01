@@ -15,6 +15,10 @@ struct Launch: Decodable {
     let rocket: Rocket
     let mission: Named?
     let pad: Pad
+    let slug: String?
+
+    /// Die Seite zum Start bei Space Launch Now, das dieselben Daten nutzt.
+    var url: URL? { slug.flatMap { URL(string: "https://spacelaunchnow.app/launch/\($0)/") } }
 
     var date: Date? { try? Date(net, strategy: .iso8601) }
 

@@ -36,7 +36,6 @@ Effort is a rough estimate; none of these have been tried yet.
 | Improvement                   | What it does                                                                                    | Effort |
 | ----------------------------- | ----------------------------------------------------------------------------------------------- | ------ |
 | **Start at login** (top pick) | A tick in the right-click menu, so Escaso opens by itself after a restart                       | S      |
-| **Clickable pages**           | A click opens the matching web page: Wikipedia article, flight on a live map, rocket launch     | S–M    |
 | **Urgent pages come forward** | The last ten minutes before a rocket launch or visible ISS pass, or when rain is about to start | M      |
 | **Claude limit forecast**     | "reicht bis 21:40", estimated from the current pace                                             | M      |
 | **Another event**             | Click through to a different event on "An diesem Tag"                                           | S      |

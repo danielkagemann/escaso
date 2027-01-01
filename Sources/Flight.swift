@@ -10,6 +10,8 @@ struct Flight {
     let text: String
     static let nobody = "Keiner in der Nähe"
     var details = ""
+    /// Das Flugzeug auf der Karte von adsb.lol.
+    var url: URL?
 }
 
 func nearestFlight(to here: CLLocation) async throws -> Flight {
@@ -26,10 +28,10 @@ func nearestFlight(to here: CLLocation) async throws -> Flight {
                    aircraft.gs.map(speedText), aircraft.t, route?.airline?.name].compactMap { $0 }.joined(separator: " · ")
 
     guard let route, isPlausible(from: route.origin.location, to: route.destination.location, plane: position) else {
-        return Flight(title: "\(Page.flight.rawValue) · \(distance)", position: (bearing, kilometers), text: aircraft.name, details: details)
+        return Flight(title: "\(Page.flight.rawValue) · \(distance)", position: (bearing, kilometers), text: aircraft.name, details: details, url: aircraft.mapURL)
     }
     return Flight(title: "Flug \(route.callsign_iata ?? aircraft.name) · \(distance)", position: (bearing, kilometers),
-                  text: "\(route.origin.municipality) → \(route.destination.municipality)", details: details)
+                  text: "\(route.origin.municipality) → \(route.destination.municipality)", details: details, url: aircraft.mapURL)
 }
 
 // MARK: Flugzeuge in der Nähe
@@ -59,6 +61,8 @@ struct Aircraft: Decodable {
     let lon: Double?
     let alt_baro: Altitude?
     let gs: Double?
+
+    var mapURL: URL? { URL(string: "https://adsb.lol/?icao=\(hex)") }
 
     /// Flugnummer, sonst Kennzeichen, sonst Transponder-Code.
     var name: String {

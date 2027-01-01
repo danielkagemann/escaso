@@ -32,6 +32,12 @@ The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and s
 
 The left side shows a picture or the most important number of the view. Click it to jump to any other view, use the arrows on the right to go through them, or click **AUTO** between the arrows to advance automatically. The marks along the right edge show the position; the current one is green while AUTO runs and white otherwise. AUTO moves on every 8 seconds; **AUTO-Tempo** in the right-click menu changes that to 5 or 30, and the choice is remembered. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the page menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
+Three views open a matching web page in your browser when you click their text:
+
+- **Nächster Flug**: the aircraft on the live map of [adsb.lol](https://adsb.lol/)
+- **Raketenstart**: the page of that launch on [Space Launch Now](https://spacelaunchnow.app/)
+- **An diesem Tag**: the German Wikipedia article that Wikipedia lists first for the event, or its start page if there is none
+
 **Aussehen** in the right-click menu switches between three looks; the choice is remembered:
 
 - **Dunkel**: always dark (default)
@@ -141,4 +147,4 @@ To add a page, add a case to `Page` in `OverlayView.swift`; the compiler then po
 
 This runs the unit tests in `Tests/` with Swift Testing, which comes with the Command Line Tools. Add `--filter` and part of a test function's name to run only some of them, for example `./test.sh --filter countdown`. `./test.sh --coverage` also lists how many lines of each source file the tests ran. `Package.swift` exists only for the tests; the app itself is built by `build.sh`, which does not run them.
 
-The tests need no internet connection, location, or Claude login; made-up replies stand in for the services. They cover page selection, the look and AUTO speed settings, which pages AUTO skips, how often services are asked, when old data is dropped, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The look of the overlay, its clicks, and live service requests are not covered.
+The tests need no internet connection, location, or Claude login; made-up replies stand in for the services. They cover page selection, the look and AUTO speed settings, which pages AUTO skips, how often services are asked, when old data is dropped, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the addresses of the linked web pages, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The look of the overlay, its clicks, and live service requests are not covered.

@@ -12,6 +12,7 @@ import Testing
         """#
     #expect(try nearestAircraft(decode(AircraftReply.self, planes).ac, to: here)?.aircraft.name == "NAH1")
     #expect(try decode(AircraftReply.self, planes).ac[2].gs == 150.5)
+    #expect(try decode(AircraftReply.self, planes).ac[2].mapURL?.absoluteString == "https://adsb.lol/?icao=c")
     let jfk = CLLocation(latitude: 40.64, longitude: -73.78)
     let teheran = CLLocation(latitude: 35.42, longitude: 51.15), istanbul = CLLocation(latitude: 41.26, longitude: 28.74)
     #expect(isPlausible(from: here, to: jfk, plane: here))

@@ -461,16 +461,32 @@ struct OverlayView: View {
             }
         } else if usage.page == .history, let event = usage.event {
             // Der Text selbst ist der Link, denn die Lizenz verlangt die Quelle.
-            Link(destination: URL(string: "https://de.wikipedia.org/")!) {
+            Link(destination: event.url) {
                 Text(event.text).font(.system(size: 12, weight: .medium)).lineLimit(3).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(.rect)
             }
             .help(event.text)
+        } else if let url = webPage(now: now) {
+            Link(destination: url) { lines(now: now).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(.rect) }
         } else {
-            VStack(alignment: .leading, spacing: 1) {
-                small(title(now: now)).help(title(now: now))
-                Text(value(now: now)).font(.system(size: 16, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                details(now: now).font(.system(size: 10.5)).foregroundStyle(Color.ink.opacity(0.75)).monospacedDigit().lineLimit(1)
-            }
+            lines(now: now)
+        }
+    }
+
+    /// Die Webseite zum gezeigten Flug oder Start.
+    private func webPage(now: Date) -> URL? {
+        switch usage.page {
+        case .flight: location.flight?.url
+        case .launch: usage.launches?.next(after: now)?.url
+        default: nil
+        }
+    }
+
+    private func lines(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            small(title(now: now)).help(title(now: now))
+            Text(value(now: now)).font(.system(size: 16, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            details(now: now).font(.system(size: 10.5)).foregroundStyle(Color.ink.opacity(0.75)).monospacedDigit().lineLimit(1)
         }
     }
 
