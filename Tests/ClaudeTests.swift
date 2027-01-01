@@ -63,8 +63,8 @@ import Testing
     #expect(limits?.weekReset == nil)
     #expect(Limits("Not logged in") == nil)
     #expect(Limits.warning(79) == nil)
-    #expect(Limits.warning(80) == .orange)
-    #expect(Limits.warning(95) == .red)
+    #expect(Limits.warning(80) == .warning)
+    #expect(Limits.warning(95) == .critical)
     let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 29, hour: 0, minute: 58))!
     let resets = Limits("Current session: 5% used · 51m of 5h · resets Dec 29 at 2:20am (Europe/Berlin)\nCurrent week (all models): 9% used · day 4 of 7 · resets Jan 1, 2027 at 12pm (Europe/Berlin)", now: now)
     #expect(resets?.sessionText(now: now) == "neu in 1 Std 22 Min")

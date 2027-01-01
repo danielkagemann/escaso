@@ -96,7 +96,7 @@ struct Limits {
 
     /// Orange ab 80 %, rot ab 95 %, sonst nil.
     static func warning(_ percent: Double) -> Color? {
-        percent >= 95 ? .red : percent >= 80 ? .orange : nil
+        percent >= 95 ? .critical : percent >= 80 ? .warning : nil
     }
 
     /// Liest die Textausgabe von "claude -p /usage"; nil, wenn die beiden Prozentwerte fehlen.

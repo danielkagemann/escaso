@@ -40,7 +40,7 @@ struct WalkingCat: View {
                     for x in 0..<Self.columns {
                         let dot = CGRect(x: Double(x) * pitch, y: Double(y) * pitch, width: pitch, height: pitch)
                             .insetBy(dx: pitch * 0.1, dy: pitch * 0.1)
-                        context.fill(Path(ellipseIn: dot), with: .color(lit[[x, y]] ?? .white.opacity(0.08)))
+                        context.fill(Path(ellipseIn: dot), with: .color(lit[[x, y]] ?? Color.ink.opacity(0.08)))
                     }
                 }
             }
@@ -57,7 +57,7 @@ struct WalkingCat: View {
         func draw(_ picture: [String], _ y: Int) {
             for (row, line) in picture.enumerated() {
                 for (column, character) in line.enumerated() where character == "o" {
-                    dots[[left + column, y + row]] = .white
+                    dots[[left + column, y + row]] = Color.ink
                 }
             }
         }
@@ -71,12 +71,12 @@ struct WalkingCat: View {
             }
         }
         // Zuerst die hinteren, dunkleren Beine, damit die vorderen sie verdecken.
-        leg(hip: 5, offset: 4, color: .white.opacity(0.4))
-        leg(hip: 15, offset: 6, color: .white.opacity(0.4))
+        leg(hip: 5, offset: 4, color: Color.ink.opacity(0.4))
+        leg(hip: 15, offset: 6, color: Color.ink.opacity(0.4))
         draw(body, top)
         draw(tails[[0, 1, 2, 1][tick / 4 % 4]], top)
-        leg(hip: 3, offset: 0, color: .white)
-        leg(hip: 13, offset: 2, color: .white)
+        leg(hip: 3, offset: 0, color: Color.ink)
+        leg(hip: 13, offset: 2, color: Color.ink)
         return dots
     }
 }

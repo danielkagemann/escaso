@@ -6,7 +6,7 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 ## Views
 
-- **Uhrzeit** — the current local time in dot-matrix digits, with the day in the picture panel, the month, and the calendar week (ISO 8601, as used in Germany).
+- **Uhrzeit** — the current local time in dot-matrix digits, with the day on the left, the month, and the calendar week (ISO 8601, as used in Germany).
 - **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as two rings, with the time left in the session and the start of the next week. They turn orange at 80% and red at 95%, and a badge in the same colour then appears on every other view; click it to open this one.
 - **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day, with a small bar for each of the last seven days (input plus output, today in orange). The tallest bar is the busiest day, which is also named below.
 - **Nächster Flug** — the nearest airborne aircraft to the Mac, with flight number, distance, route, direction, altitude, ground speed, aircraft type, and airline when available. A small radar shows its direction, with north at the top; the outer ring stands for 90 km, and close aircraft are drawn further out so that they stay visible.
@@ -30,7 +30,19 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and sample values for Claude and the countdown.
 
-The panel on the left shows a picture or the most important number of the view. Click it to jump to any other view, use the arrows on the right to go through them, or click **AUTO** between the arrows to advance automatically. The marks along the right edge show the position; the current one is green while AUTO runs and white otherwise. AUTO moves on every 8 seconds; **AUTO-Tempo** in the right-click menu changes that to 5 or 30, and the choice is remembered. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the page menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
+The left side shows a picture or the most important number of the view. Click it to jump to any other view, use the arrows on the right to go through them, or click **AUTO** between the arrows to advance automatically. The marks along the right edge show the position; the current one is green while AUTO runs and white otherwise. AUTO moves on every 8 seconds; **AUTO-Tempo** in the right-click menu changes that to 5 or 30, and the choice is remembered. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the page menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
+
+**Aussehen** in the right-click menu switches between three looks; the choice is remembered:
+
+- **Dunkel**: always dark (default)
+- **Hell**: always light; a milky glass that lets the colours behind it shine through
+- **Glas**: the standard Liquid Glass of macOS. It follows the light or dark appearance set in macOS; in dark appearance it is dimmed so that white text stays readable over bright windows.
+
+Before macOS 26 there is no Liquid Glass; both then use a plain translucent background.
+
+| | |
+|---|---|
+| **Hell**<br><img src="images/look-light.png" width="340" alt="Light look over a colourful window"> | **Glas**<br><img src="images/look-glass.png" width="340" alt="Glass look over a colourful window"> |
 
 Every five minutes a dot-matrix cat walks through the whole card from left to right, which takes about eight seconds. Click it to send it away, or turn it off and on with **Katze** in the right-click menu; the setting is remembered. With “Reduce motion” enabled in macOS, it stands still instead, and pages change without a fade.
 
@@ -129,4 +141,4 @@ To add a page, add a case to `Page` in `OverlayView.swift`; the compiler then po
 
 This runs the unit tests in `Tests/` with Swift Testing, which comes with the Command Line Tools. Add `--filter` and part of a test function's name to run only some of them, for example `./test.sh --filter countdown`. `./test.sh --coverage` also lists how many lines of each source file the tests ran. `Package.swift` exists only for the tests; the app itself is built by `build.sh`, which does not run them.
 
-The tests need no internet connection, location, or Claude login; made-up replies stand in for the services. They cover page selection, the AUTO speed setting, which pages AUTO skips, how often services are asked, when old data is dropped, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The look of the overlay, its clicks, and live service requests are not covered.
+The tests need no internet connection, location, or Claude login; made-up replies stand in for the services. They cover page selection, the look and AUTO speed settings, which pages AUTO skips, how often services are asked, when old data is dropped, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The look of the overlay, its clicks, and live service requests are not covered.

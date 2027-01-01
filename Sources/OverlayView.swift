@@ -25,6 +25,13 @@ enum Page: String, CaseIterable {
     }
 }
 
+/// Das Aussehen des Overlays. Der Text ist zugleich Menüpunkt und gespeicherte Auswahl.
+enum Look: String, CaseIterable {
+    case dark = "Dunkel"
+    case light = "Hell"
+    case glass = "Glas"
+}
+
 /// Zustand der Oberfläche und alle Daten, die keinen Standort brauchen.
 // Kein @State: das ist im aktuellen SDK ein Makro, dessen Plugin nur mit Xcode kommt.
 @MainActor final class Usage: ObservableObject {
@@ -46,6 +53,9 @@ enum Page: String, CaseIterable {
     }
     @Published var auto = UserDefaults.standard.bool(forKey: "auto") {
         didSet { UserDefaults.standard.set(auto, forKey: "auto") }
+    }
+    @Published var look = Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .dark {
+        didSet { UserDefaults.standard.set(look.rawValue, forKey: "look") }
     }
     /// Wie viele Sekunden AUTO auf einer Seite bleibt.
     static let autoSpeeds = [5, 8, 30]
@@ -166,6 +176,7 @@ struct OverlayView: View {
     @ObservedObject var location: LocationInfo
     var onHide: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var systemScheme
 
     static let size = CGSize(width: 340, height: 64)
     private static let panelWidth = 72.0
@@ -184,14 +195,14 @@ struct OverlayView: View {
                     navigation
                 }
                 .overlay(alignment: .trailing) { pageMarks.padding(.vertical, 7).padding(.trailing, 3) }
-                .background(alignment: .leading) { Color.white.opacity(0.07).frame(width: Self.panelWidth) }
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .foregroundStyle(.white)
-        .background(.black.opacity(0.85))
-        .clipShape(.rect(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.25)))
+        .foregroundStyle(Color.ink)
+        .background { background }
+        .overlay { if usage.look == .dark { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.ink.opacity(0.25)) } }
+        // Glas richtet sich nach dem Erscheinungsbild von macOS.
+        .environment(\.colorScheme, usage.look == .dark ? .dark : usage.look == .light ? .light : systemScheme)
         .contentShape(.rect)
         .contextMenu {
             ForEach(Page.allCases, id: \.self) { page in
@@ -199,6 +210,9 @@ struct OverlayView: View {
                     .disabled(usage.shownPages == [page])
             }
             Divider()
+            Picker("Aussehen", selection: $usage.look) {
+                ForEach(Look.allCases, id: \.self) { Text($0.rawValue) }
+            }
             Picker("AUTO-Tempo", selection: $usage.autoSeconds) {
                 ForEach(Usage.autoSpeeds, id: \.self) { Text("\($0) Sekunden") }
             }
@@ -259,6 +273,22 @@ struct OverlayView: View {
         }
     }
 
+    @ViewBuilder private var background: some View {
+        let shape = RoundedRectangle(cornerRadius: 12)
+        if usage.look == .dark {
+            shape.fill(.black.opacity(0.85))
+        } else if #available(macOS 26, *) {
+            // Hell bekommt einen weißen Schleier, damit die Schrift über jedem Fenster lesbar bleibt.
+            // Glas bleibt bei hellem Erscheinungsbild ohne Zutat: Der Kontrast liegt gemessen auch über Schwarz noch bei 7:1.
+            // .clear wäre durchsichtiger, kommt dort aber nur auf 3:1. Weiße Schrift über einem weißen Fenster braucht dagegen Abdunklung.
+            let veil: Color = usage.look == .light ? .white.opacity(0.4) : systemScheme == .dark ? .black.opacity(0.6) : .clear
+            shape.fill(veil).glassEffect(.regular, in: shape)
+        } else {
+            // Vor macOS 26 gibt es kein Glas, dort ersetzt es der übliche durchscheinende Hintergrund.
+            shape.fill(usage.look == .light ? .regularMaterial : .thinMaterial)
+        }
+    }
+
     /// AUTO: weiter zur nächsten Seite, die etwas zu zeigen hat. Übersprungene laden im Hintergrund neu und kommen so von selbst zurück.
     func advance() {
         var page = usage.page
@@ -279,7 +309,7 @@ struct OverlayView: View {
                let color = Limits.warning(max(limits.session, limits.week)) {
                 Button { browse { usage.page = .limits } } label: {
                     Text(percent(max(limits.session, limits.week))).font(.system(size: 10.5, weight: .bold)).monospacedDigit()
-                        .foregroundStyle(.black)
+                        .foregroundStyle(Color.onBadge)
                         .padding(.horizontal, 5).frame(height: 18)
                         .background(color, in: .capsule)
                 }
@@ -291,7 +321,7 @@ struct OverlayView: View {
             VStack(spacing: 0) {
                 navigationButton("Vorherige Seite", Image(systemName: "chevron.up")) { browse { usage.nextPage(backwards: true) } }
                 navigationButton("Automatisch wechseln", Text("AUTO").font(.system(size: 8.5, weight: .heavy))) { usage.auto.toggle() }
-                    .foregroundStyle(usage.auto ? .mint : .white.opacity(0.75))
+                    .foregroundStyle(usage.auto ? Color.accent : Color.ink.opacity(0.75))
                     .accessibilityAddTraits(usage.auto ? .isSelected : [])
                 navigationButton("Nächste Seite", Image(systemName: "chevron.down")) { browse { usage.nextPage() } }
             }
@@ -303,7 +333,7 @@ struct OverlayView: View {
     private var pageMarks: some View {
         VStack(spacing: 1.5) {
             ForEach(usage.shownPages, id: \.self) { page in
-                Capsule().fill(page != usage.page ? .white.opacity(0.2) : usage.auto ? .mint : .white).frame(width: 2)
+                Capsule().fill(page != usage.page ? Color.ink.opacity(0.2) : usage.auto ? .accent : Color.ink).frame(width: 2)
             }
         }
         .accessibilityHidden(true)
@@ -345,7 +375,7 @@ struct OverlayView: View {
             if let number {
                 VStack(spacing: 0) {
                     Text(number.value).font(.system(size: usage.page == .history ? 20 : 26, weight: .bold)).monospacedDigit()
-                        .foregroundStyle(usage.page == .countdown ? .pink : .white)
+                        .foregroundStyle(usage.page == .countdown ? Color.rose : Color.ink)
                     small(number.unit).fontWeight(.semibold)
                 }
                 .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 4)
@@ -394,11 +424,13 @@ struct OverlayView: View {
             else { Image(systemName: "gauge.medium") }
         case .tokens:
             if let week = usage.tokenWeek { WeekBars(values: week.map(\.total), today: now) }
-            else { Image(systemName: "sparkles").foregroundStyle(.orange.gradient) }
+            else { Image(systemName: "sparkles").foregroundStyle(Color.warning.gradient) }
         case .flight: Radar(plane: location.flight?.position)
         case .weather:
             let current = location.weather?.current
             Image(systemName: current.map { Weather.symbol(code: $0.weather_code, day: $0.is_day == 1) } ?? "cloud.fill").symbolRenderingMode(.multicolor)
+                // Die Wolken sind immer weiß und wären auf hellem Grund sonst unsichtbar.
+                .shadow(color: .black.opacity(usage.look == .dark ? 0 : 0.6), radius: 1)
         case .air:
             VStack(spacing: 4) {
                 Image(systemName: "leaf.fill").font(.system(size: 24)).foregroundStyle((location.air?.color ?? .gray).gradient)
@@ -411,7 +443,7 @@ struct OverlayView: View {
         case .iss: AstronautSymbol()
         case .launch: RocketSymbol()
         case .history: Image(systemName: "book.closed.fill")
-        case .countdown: Image(systemName: "calendar").foregroundStyle(.pink.gradient)
+        case .countdown: Image(systemName: "calendar").foregroundStyle(Color.rose.gradient)
         }
     }
 
@@ -424,7 +456,7 @@ struct OverlayView: View {
             }
         } else if usage.page == .limits, let limits = usage.limits {
             VStack(alignment: .leading, spacing: 5) {
-                limitRow("Jetzt", limits.session, .mint, reset: limits.sessionText(now: now))
+                limitRow("Jetzt", limits.session, .accent, reset: limits.sessionText(now: now))
                 limitRow("Woche", limits.week, LimitRings.weekColor, reset: limits.weekReset)
             }
         } else if usage.page == .history, let event = usage.event {
@@ -437,7 +469,7 @@ struct OverlayView: View {
             VStack(alignment: .leading, spacing: 1) {
                 small(title(now: now)).help(title(now: now))
                 Text(value(now: now)).font(.system(size: 16, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                details(now: now).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.75)).monospacedDigit().lineLimit(1)
+                details(now: now).font(.system(size: 10.5)).foregroundStyle(Color.ink.opacity(0.75)).monospacedDigit().lineLimit(1)
             }
         }
     }
@@ -445,7 +477,7 @@ struct OverlayView: View {
     private var style: Date.FormatStyle { Date.FormatStyle(locale: german) }
 
     private func small(_ text: String) -> some View {
-        Text(text).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+        Text(text).font(.system(size: 10.5)).foregroundStyle(Color.ink.opacity(0.75)).lineLimit(1)
     }
 
     private func percent(_ value: Double) -> String { "\(Int(value.rounded())) %" }
@@ -456,7 +488,7 @@ struct OverlayView: View {
         return HStack(spacing: 6) {
             Circle().fill(warning ?? color).frame(width: 7, height: 7)
             Text(name).frame(width: 43, alignment: .leading)
-            Text(percent(value)).monospacedDigit().foregroundStyle(warning ?? .white).fixedSize().frame(width: 42, alignment: .leading)
+            Text(percent(value)).monospacedDigit().foregroundStyle(warning ?? Color.ink).fixedSize().frame(width: 42, alignment: .leading)
             if let reset { small(reset).monospacedDigit() }
         }
         .font(.system(size: 13, weight: .semibold))
