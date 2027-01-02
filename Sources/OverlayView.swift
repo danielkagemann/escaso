@@ -5,6 +5,7 @@ import SwiftUI
 /// Die Seiten in der Reihenfolge, in der man sie durchblättert. Der Text ist zugleich Titel und gespeicherte Auswahl.
 enum Page: String, CaseIterable {
     case clock = "Uhrzeit"
+    case appointment = "Nächster Termin"
     case limits = "Claude-Limit verbraucht"
     case tokens = "Claude-Tokens heute"
     case flight = "Nächster Flug"
@@ -136,9 +137,26 @@ enum Look: String, CaseIterable {
         }
     }
 
+    /// nil, solange sie noch laden oder der Kalender nicht erlaubt ist.
+    @Published var appointments: [Appointment]?
+    @Published var calendarDenied = false
+    private var loadingAppointments = false
+
+    func refreshAppointments() {
+        // Solange macOS um Erlaubnis fragt, nicht noch einmal fragen.
+        guard !loadingAppointments else { return }
+        loadingAppointments = true
+        Task {
+            appointments = await loadAppointments()
+            calendarDenied = appointments == nil
+            loadingAppointments = false
+        }
+    }
+
     /// Wie bei LocationInfo: ob feststeht, dass die Seite nichts zu zeigen hat.
     func isEmpty(_ page: Page) -> Bool {
         switch page {
+        case .appointment: appointments.map { nextAppointment($0, now: .now) == nil } ?? calendarDenied
         case .limits: limits == nil
         case .tokens: tokens == nil
         case .launch: launches.map { $0.next(after: .now) == nil } ?? launchesFailed
@@ -267,6 +285,7 @@ struct OverlayView: View {
     private func refresh(_ page: Page) {
         switch page {
         case .clock, .limits, .tokens, .countdown: break
+        case .appointment: usage.refreshAppointments()
         case .launch: usage.refreshLaunches()
         case .history: usage.refreshEvent()
         case .flight, .weather, .air, .sun, .moon, .iss: location.refresh(page)
@@ -408,6 +427,7 @@ struct OverlayView: View {
         switch usage.page {
         case .clock:
             return (now.formatted(style.day()).filter(\.isNumber), now.formatted(style.weekday(.short)).uppercased().filter(\.isLetter))
+        case .appointment: return appointment(now: now)?.minutes(now: now).map { ("\($0)", "Min") }
         case .history: return usage.event?.yearText.map { ($0, "Wikipedia") }
         case .countdown:
             guard let left = usage.countdown.map({ days(from: now, to: $0.date) }), left > 0 else { return nil }
@@ -419,6 +439,7 @@ struct OverlayView: View {
     @ViewBuilder private func symbol(now: Date) -> some View {
         switch usage.page {
         case .clock: EmptyView() // zeigt immer den Tag
+        case .appointment: Image(systemName: "calendar.badge.clock").foregroundStyle(Color.accent.gradient)
         case .limits:
             if let limits = usage.limits { LimitRings(session: limits.session, week: limits.week) }
             else { Image(systemName: "gauge.medium") }
@@ -462,8 +483,12 @@ struct OverlayView: View {
         } else if usage.page == .history, let event = usage.event {
             // Der Text selbst ist der Link, denn die Lizenz verlangt die Quelle.
             Link(destination: event.url) {
-                Text(event.text).font(.system(size: 12, weight: .medium)).lineLimit(3).multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(.rect)
+                // Die Marke steht daneben, damit ein langer Text sie nicht abschneidet.
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(event.text).font(.system(size: 12, weight: .medium)).lineLimit(3).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                    linkMark.accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(.rect)
             }
             .help(event.text)
         } else if let url = webPage(now: now) {
@@ -471,6 +496,11 @@ struct OverlayView: View {
         } else {
             lines(now: now)
         }
+    }
+
+    /// Zeigt, dass ein Klick auf den Text eine Webseite öffnet.
+    private var linkMark: Text {
+        Text(Image(systemName: "arrow.up.right.square")).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Color.accent)
     }
 
     /// Die Webseite zum gezeigten Flug oder Start.
@@ -484,7 +514,10 @@ struct OverlayView: View {
 
     private func lines(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            small(title(now: now)).help(title(now: now))
+            HStack(spacing: 4) {
+                small(title(now: now)).help(title(now: now))
+                if webPage(now: now) != nil { linkMark.accessibilityHidden(true) }
+            }
             Text(value(now: now)).font(.system(size: 16, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
             details(now: now).font(.system(size: 10.5)).foregroundStyle(Color.ink.opacity(0.75)).monospacedDigit().lineLimit(1)
         }
@@ -514,6 +547,7 @@ struct OverlayView: View {
     /// Die kleine erste Zeile.
     private func title(now: Date) -> String {
         let extra: String? = switch usage.page {
+        case .appointment: appointment(now: now)?.status(now: now)
         case .weather: location.weather?.feel
         case .air: location.air?.uv
         case .launch: usage.launches?.next(after: now)?.rocket.configuration.name
@@ -530,6 +564,7 @@ struct OverlayView: View {
     private func value(now: Date) -> String {
         switch usage.page {
         case .clock: "" // zeichnet sich selbst
+        case .appointment: appointment(now: now)?.title ?? (usage.calendarDenied ? "Kalender nicht erlaubt" : usage.appointments == nil ? "–" : "Kein Termin")
         case .limits: usage.limitsProblem?.rawValue ?? "–" // Mit Daten zeigt die Seite beide Werte.
         case .tokens: usage.tokens.map { "↑ \(short($0.input))  ↓ \(short($0.output))" } ?? (usage.tokensMissing ? "Keine Claude-Logs" : "–")
         case .flight: location.flight?.text ?? location.missing(.flight)
@@ -550,12 +585,16 @@ struct OverlayView: View {
 
     /// Die kleine dritte Zeile; ohne Daten bleibt sie weg.
     @ViewBuilder private func details(now: Date) -> some View {
-        if location.needsPermission(usage.page) {
-            Link(destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!) {
+        let calendar = usage.page == .appointment && usage.calendarDenied
+        if calendar || location.needsPermission(usage.page) {
+            Link(destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(calendar ? "Calendars" : "LocationServices")")!) {
                 Text("In den Einstellungen erlauben …").underline()
             }
         } else {
             switch usage.page {
+            case .appointment where usage.appointments != nil:
+                let text = appointment(now: now)?.details(now: now) ?? "in den nächsten 7 Tagen"
+                Text(text).help(text)
             case .tokens: if let text = busiestDay(usage.tokenWeek ?? [], today: now) { Text(text) }
             case .flight where location.flight?.details.isEmpty == false: Text(location.flight!.details).help(location.flight!.details)
             case .weather where location.weather != nil:
@@ -587,6 +626,8 @@ struct OverlayView: View {
     }
 
     // MARK: Texte
+
+    private func appointment(now: Date) -> Appointment? { nextAppointment(usage.appointments ?? [], now: now) }
 
     private var moonriseText: String {
         guard let here = location.here else { return location.missing(.moon) }

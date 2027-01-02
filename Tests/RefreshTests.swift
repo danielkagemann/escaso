@@ -33,6 +33,8 @@ import Testing
 
     @Test("AUTO überspringt leere Seiten, aber keine noch nicht geladenen") func autoSkips() {
         let usage = Usage(), overlay = OverlayView(usage: usage, location: LocationInfo())
+        // Eine leere Terminseite würde beim Überspringen den echten Kalender fragen.
+        usage.show(.appointment, false)
         overlay.advance()
         #expect(usage.page == .flight)
         usage.page = .clock
@@ -89,6 +91,17 @@ import Testing
             UserDefaults.standard.set(try JSONEncoder().encode(countdown), forKey: "countdown")
             #expect(Usage().isEmpty(.countdown) == empty)
         }
+    }
+
+    @Test("Ohne Termin oder Erlaubnis ist die Terminseite leer, ungeladen nicht") func noAppointment() {
+        let usage = Usage()
+        #expect(!usage.isEmpty(.appointment))
+        usage.calendarDenied = true
+        #expect(usage.isEmpty(.appointment))
+        usage.appointments = []
+        #expect(usage.isEmpty(.appointment))
+        usage.appointments = [Appointment(title: "A", start: .now + 600, end: .now + 1200)]
+        #expect(!usage.isEmpty(.appointment))
     }
 
     // MARK: Seitenauswahl

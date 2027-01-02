@@ -31,8 +31,8 @@ private func weather(_ rain: [Double], snow: Double = 0, code: Int = 3) -> Weath
 
 @Test("Alle Symbole gibt es in macOS") func symbols() {
     let symbols = (0...99).flatMap { [Weather.symbol(code: $0, day: true), Weather.symbol(code: $0, day: false)] }
-        + ["leaf.fill", "calendar", "gauge.medium", "chevron.up", "chevron.down",
-           "sparkles", "sun.horizon.fill", "book.closed.fill"]
+        + ["leaf.fill", "calendar", "calendar.badge.clock", "gauge.medium", "chevron.up", "chevron.down",
+           "sparkles", "arrow.up.right.square", "sun.horizon.fill", "book.closed.fill"]
     for name in Set(symbols) {
         #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "Symbol fehlt: \(name)")
     }

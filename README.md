@@ -1,12 +1,13 @@
 # Escaso
 
-Escaso is a small macOS status card (340 × 64 points) for the bottom-right corner of the screen, next to the Dock. It displays the current clock, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, the next visible ISS pass, the next rocket launch, a historical event of the day, and a personal countdown. Views can be selected manually or cycled automatically.
+Escaso is a small macOS status card (340 × 64 points) for the bottom-right corner of the screen, next to the Dock. It displays the current clock, your next appointment, Claude Code usage, nearby flight information, local weather, air quality and pollen, the next sunrise/sunset event, the moon phase, the next visible ISS pass, the next rocket launch, a historical event of the day, and a personal countdown. Views can be selected manually or cycled automatically.
 
 The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`. It uses a borderless, non-activating panel that remains above normal windows and is available across Spaces, except next to fullscreen apps.
 
 ## Views
 
 - **Uhrzeit** — the current local time in dot-matrix digits, with the day on the left, the month, and the calendar week (ISO 8601, as used in Germany).
+- **Nächster Termin** — the next appointment from your macOS calendar within seven days, with day, time, and place. In the last hour the minutes until it starts appear on the left. It stays for five minutes after it has started. All-day, declined, and cancelled events are left out.
 - **Claude-Limit verbraucht** — the current session and all-model weekly usage percentages reported by the Claude CLI. Shown as two rings, with the time left in the session and the start of the next week. They turn orange at 80% and red at 95%, and a badge in the same colour then appears on every other view; click it to open this one.
 - **Claude-Tokens heute** — input and output tokens used in Claude Code logs for the current local day, with a small bar for each of the last seven days (input plus output, today in orange). The tallest bar is the busiest day, which is also named below.
 - **Nächster Flug** — the nearest airborne aircraft to the Mac, with flight number, distance, route, direction, altitude, ground speed, aircraft type, and airline when available. A small radar shows its direction, with north at the top; the outer ring stands for 90 km, and close aircraft are drawn further out so that they stay visible.
@@ -21,18 +22,19 @@ The app is written in Swift with AppKit and SwiftUI and packaged as `Escaso.app`
 
 | | |
 |---|---|
-| **Uhrzeit**<br><img src="images/clock.png" width="340" alt="Uhrzeit"> | **Claude-Limit verbraucht**<br><img src="images/limits.png" width="340" alt="Claude-Limit verbraucht"> |
-| **Claude-Tokens heute**<br><img src="images/tokens.png" width="340" alt="Claude-Tokens heute"> | **Nächster Flug**<br><img src="images/flight.png" width="340" alt="Nächster Flug"> |
-| **Wetter**<br><img src="images/weather.png" width="340" alt="Wetter"> | **Luft und Pollen**<br><img src="images/air.png" width="340" alt="Luft und Pollen"> |
-| **Sonne**<br><img src="images/sun.png" width="340" alt="Sonne"> | **Mond**<br><img src="images/moon.png" width="340" alt="Mond"> |
-| **ISS sichtbar**<br><img src="images/iss.png" width="340" alt="ISS sichtbar"> | **Raketenstart**<br><img src="images/launch.png" width="340" alt="Raketenstart"> |
-| **An diesem Tag**<br><img src="images/history.png" width="340" alt="An diesem Tag"> | **Countdown**<br><img src="images/countdown.png" width="340" alt="Countdown"> |
+| **Uhrzeit**<br><img src="images/clock.png" width="340" alt="Uhrzeit"> | **Nächster Termin**<br><img src="images/appointment.png" width="340" alt="Nächster Termin"> |
+| **Claude-Limit verbraucht**<br><img src="images/limits.png" width="340" alt="Claude-Limit verbraucht"> | **Claude-Tokens heute**<br><img src="images/tokens.png" width="340" alt="Claude-Tokens heute"> |
+| **Nächster Flug**<br><img src="images/flight.png" width="340" alt="Nächster Flug"> | **Wetter**<br><img src="images/weather.png" width="340" alt="Wetter"> |
+| **Luft und Pollen**<br><img src="images/air.png" width="340" alt="Luft und Pollen"> | **Sonne**<br><img src="images/sun.png" width="340" alt="Sonne"> |
+| **Mond**<br><img src="images/moon.png" width="340" alt="Mond"> | **ISS sichtbar**<br><img src="images/iss.png" width="340" alt="ISS sichtbar"> |
+| **Raketenstart**<br><img src="images/launch.png" width="340" alt="Raketenstart"> | **An diesem Tag**<br><img src="images/history.png" width="340" alt="An diesem Tag"> |
+| **Countdown**<br><img src="images/countdown.png" width="340" alt="Countdown"> |  |
 
-The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and sample values for Claude and the countdown.
+The screenshots use Frankfurt Airport as the location (Madrid for the ISS) and sample values for Claude, the appointment, and the countdown.
 
 The left side shows a picture or the most important number of the view. Click it to jump to any other view, use the arrows on the right to go through them, or click **AUTO** between the arrows to advance automatically. The marks along the right edge show the position; the current one is green while AUTO runs and white otherwise. AUTO moves on every 8 seconds; **AUTO-Tempo** in the right-click menu changes that to 5 or 30, and the choice is remembered. AUTO skips pages with nothing to show, for example when a service cannot be reached or no ISS pass is coming up. They keep refreshing about once a minute and return on their own. Right-click the overlay to quit the app (**Beenden**) or to choose which pages to show. Unticked pages are missing from the page menu and skipped by the arrows and by AUTO, and their data is no longer loaded. The selection is remembered, and at least one page always stays on.
 
-Three views open a matching web page in your browser when you click their text:
+Three views open a matching web page in your browser when you click their text. A small square with an arrow marks them:
 
 - **Nächster Flug**: the aircraft on the live map of [adsb.lol](https://adsb.lol/)
 - **Raketenstart**: the page of that launch on [Space Launch Now](https://spacelaunchnow.app/)
@@ -55,6 +57,12 @@ Every five minutes a dot-matrix cat walks through the whole card from left to ri
 Press **⌃⌥E** (Control-Option-E) in any app to hide Escaso, for example while sharing your screen, and again to bring it back. **Ausblenden** in the right-click menu hides it too. Opening `Escaso.app` again also brings it back, and after a restart it is always visible.
 
 All refreshes, AUTO, and the cat pause while the overlay is not visible, for example when it is hidden, the display is off, or an app runs in fullscreen, and resume as soon as it is visible again. If a service cannot be reached, the view says so instead of showing old data.
+
+## Calendar
+
+The appointment view asks for calendar access when it is first opened, also when AUTO gets there. macOS only offers full access for reading, but Escaso never changes anything. It reads the calendars set up in the Calendar app again every minute while the view is open; appointments stay on the Mac and no internet connection is needed. When access is denied, a link on the page opens the calendar settings of macOS.
+
+The title of the appointment is visible to anyone who sees your screen. Hide Escaso with **⌃⌥E** or untick the page before you share it.
 
 ## Claude integration
 
@@ -101,6 +109,7 @@ The event list comes from the [German Wikipedia](https://de.wikipedia.org/) (tex
 - macOS 14 or later
 - Apple Clang/Swift command-line tools
 - Claude CLI at `~/.local/bin/claude` for Claude usage/limit views
+- Calendar permission for “Nächster Termin”
 - Location permission for “Nächster Flug”, “Wetter”, “Luft und Pollen”, “Sonne”, “Mond” (moonrise only), and “ISS sichtbar”
 - Internet access for flight, route, weather, air quality, ISS, rocket launch, and Wikipedia lookups
 
@@ -127,6 +136,7 @@ The app is an agent-style UI element (no Dock or menu bar item), so after launch
 | `OverlayView.swift` | Pages, their state, and the overlay itself |
 | `Symbols.swift` | Hand-drawn matrix clock, rings, week bars, radar, air scale, day arc, moon, astronaut, and rocket |
 | `Cat.swift` | The walking dot-matrix cat |
+| `Appointment.swift` | Next appointment from the macOS calendar |
 | `LocationInfo.swift` | Location access; decides when each service is queried and when data is outdated |
 | `Claude.swift` | Tokens from local logs, limits from the Claude CLI |
 | `Flight.swift` | Nearest aircraft and its route |
@@ -147,4 +157,4 @@ To add a page, add a case to `Page` in `OverlayView.swift`; the compiler then po
 
 This runs the unit tests in `Tests/` with Swift Testing, which comes with the Command Line Tools. Add `--filter` and part of a test function's name to run only some of them, for example `./test.sh --filter countdown`. `./test.sh --coverage` also lists how many lines of each source file the tests ran. `Package.swift` exists only for the tests; the app itself is built by `build.sh`, which does not run them.
 
-The tests need no internet connection, location, or Claude login; made-up replies stand in for the services. They cover page selection, the look and AUTO speed settings, which pages AUTO skips, how often services are asked, when old data is dropped, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the addresses of the linked web pages, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The look of the overlay, its clicks, and live service requests are not covered.
+The tests need no internet connection, location, or Claude login; made-up replies stand in for the services. They cover page selection, appointments (made-up ones, never your calendar), the look and AUTO speed settings, which pages AUTO skips, how often services are asked, when old data is dropped, token logs, Claude limits, weather, air quality and pollen, flights, moon, sun and ISS, rocket launches, historical events, the addresses of the linked web pages, the countdown, the cat, location rounding for every service, and decoding of sample service replies. The look of the overlay, its clicks, and live service requests are not covered.

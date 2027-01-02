@@ -2,22 +2,17 @@
 
 Nothing here is built yet. A good Escaso page can be read in one glance, changes over time, and fits a picture or number, a title, a main line, and a small third line.
 
-There are twelve pages, reached with the arrows or by clicking the picture. Each new page makes AUTO and the arrows take longer, so it should earn its place or be off by default.
+There are thirteen pages, reached with the arrows or by clicking the picture. Each new page makes AUTO and the arrows take longer, so it should earn its place or be off by default.
 
 **Effort:** S = mostly reuses existing code, M = new data source or calculation, L = new permission, settings, or buttons.
 
 **Source:** "works" means the service answered a test request without a key on 29 or 30 December 2026. Terms of use and long-term reliability still need checking before building.
 
-## Top page pick
-
-**Nächster Termin**: the most useful page day to day, and it needs no internet.
-
 ## Everyday
 
 | Page                  | Example                        | Source                                                                       | Effort                  |
 | --------------------- | ------------------------------ | ---------------------------------------------------------------------------- | ----------------------- |
-| **Nächster Termin**   | `Standup · in 12 Min`          | macOS calendar, needs permission                                             | L                       |
-| **Müllabfuhr**        | `Morgen: Papier`               | Calendar subscription from the town, could share the appointment page's code | S after Nächster Termin |
+| **Müllabfuhr**        | `Morgen: Papier`               | Calendar subscription from the town, shares the code of the appointment page     | S                       |
 | **Erinnerungen**      | `Paket abholen · noch 3 heute` | macOS Reminders, needs permission                                            | L                       |
 | **Nächster Feiertag** | `Neujahr · in 3 Tagen`         | date.nager.at, works; must respect the federal state                         | M                       |
 | **Zweite Zeitzone**   | `New York · 12:39`             | Mac only, needs a way to choose the city                                     | M                       |

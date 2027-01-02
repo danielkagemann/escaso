@@ -16,6 +16,7 @@ cat > Escaso.app/Contents/Info.plist <<'PLIST'
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Für die Seite „Nächster Termin“. Escaso liest nur, ändert nichts, und deine Termine bleiben auf dem Mac.</string>
 <key>NSLocationUsageDescription</key><string>Für Flug, Wetter, Luft, Sonne, Mond und ISS. Der Standort wird nur auf rund 10 km gerundet verschickt.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>Für Flug, Wetter, Luft, Sonne, Mond und ISS. Der Standort wird nur auf rund 10 km gerundet verschickt.</string>
 </dict></plist>
